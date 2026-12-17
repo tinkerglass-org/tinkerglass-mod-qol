@@ -16,6 +16,9 @@
  *   - Double-tap Real View gate while armed: chains onto libapp_util.so's GOT slots
  *     for VstManager/VirtualLvManager toggles (doubletap.h) using DuOSDgCommonStatus's
  *     armed state plus a 5 s post-disarm grace period. Closing Real View always passes.
+ *   - Permanent 2.4 GHz cut (cut24/): while the setting cut_24ghz is on, a small program of its own (qol_cut24, started
+ *     by cut24/spawn.c and not a child of dji_glasses) stops DJI's service for the 2.4 GHz module of its remotes and holds
+ *     the chip in reset; it gives the module back when the setting goes off or tinkerglass stops.
  *   - Keep goggles awake: holds MxPowerManagementIdleManager busy while enabled and
  *     releases it cleanly when disabled (matching the analog mod's stock_ui.c).
  *
@@ -37,6 +40,7 @@
 
 #include "tg.h"
 #include "bgsupp.h"
+#include "cut24/spawn.h"
 #include "doubletap.h"
 #include "rules.h"
 
@@ -558,6 +562,7 @@ EXPORT void tg_mod_changed(int what)
 EXPORT int tg_mod_init(const tg_host *host)
 {
     H = host;
+    cut24_init(host);
     __atomic_store_n(&g_cfg, read_cfg(qol_defaults()), __ATOMIC_RELAXED);
     if (dlsym(RTLD_DEFAULT, DT_SYM_VST_INSTANCE)) patch_double_tap();
     pthread_t th;

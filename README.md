@@ -22,6 +22,7 @@ All toggles are live under **More → tinkerglass → Mods → Quality of Life**
 | `hide_osd_aircraft` | off | Hides DJI's stock aircraft battery, flight mode icon (`MxBindableIndexedImage`), HSI (`DuHSIIndicatorView`), telemetry, and obstacle layer so Betaflight Canvas Mode OSD stays clean. |
 | `hide_osd_guides` | off | Hides DJI's stock safety frame (`DuSafetyFrameSafetyFrameView`) and auxiliary grid lines (`DuOSDAuxiliaryLineView`) while leaving the low-signal arrows untouched. |
 | `log_debug` | off | Logs each unique DJI notification (`src`, `kind`, `code`, `level`, caption) and OSD/dialog class name once to the tinkerglass log for troubleshooting or adding language-independent IDs. |
+| `cut_24ghz` | off | Permanent cut of the goggles' **2.4 GHz module for DJI's remotes**, for pilots without a DJI remote, in every mode (Air Units included). The module hops and transmits without a remote too; DJI's `dji_gfsk_agent` holds it. A minute after the goggles' start (DJI's updater asks the module for its version then) a small program of this mod (`qol_cut24`) stops the agent and holds the chip in reset; the agent is started again, and sets the module up as at each start of the goggles, when the setting goes off or tinkerglass stops, and whatever starts the agent in between is noticed within a second. A DJI remote has no link while it is on: **switch it off before a DJI firmware update**. Works alongside the Analog mod, which cuts the module for itself while analog is on. |
 
 ## Safety & Limits
 
@@ -29,6 +30,7 @@ All toggles are live under **More → tinkerglass → Mods → Quality of Life**
 - **Language note:** Notification caption matching currently targets English and German strings and defaults to off. `rules.h` already supports exact `(source, kind, code)` matching (`NOTE_SOURCE` at `+0x7c`); language-independent IDs can be added as they are captured with `log_debug=1` on hardware.
 - **Opacity-only OSD suppression:** Hidden OSD views and diopter overlays only have their opacity set to `0` (`bgsupp.h`), never their visibility, so DJI's focus tree stays intact and turning a toggle off restores the exact stock opacity.
 - **Coexistence:** Leaves `analog`'s connection/no-signal notifications (`(6, 16)` and `(8, 12)`) untouched and chains cleanly onto `core.display`'s `double_tap` GOT hook. Note that if both `qol` and `analog` suppress the same view or hold `stay_awake` simultaneously, turning one off while the other holds it may require a tick to re-apply.
+- **2.4 GHz cut:** the pins and properties are those the Analog mod's service uses while analog is on, which were tried on the goggles (agent stopped, chip held in reset for more than a minute, the agent back within 3 s); this switch as a setting of its own is **not yet tried on the goggles**. Nothing is written to a file of DJI's; the one thing written is the reset, amplifier and sync pins, as DJI's agent leaves them when the goggles sleep.
 - **Graceful fallback:** Each subsystem resolves its symbols independently; if a symbol is missing on another firmware, only that toggle stays inactive without affecting `dji_glasses`.
 
 ## Build and test

@@ -5,7 +5,7 @@
   "name": "Quality of Life",
   "version": "0.1.0",
   "summary": "Filter annoying DJI popups, selectively hide stock OSD clutter, block accidental Real View taps while armed, and keep the goggles awake.",
-  "description": "Independent live toggles for common DJI Goggles 3 annoyances: suppress camera/vision/gimbal calibration notices, advisory airspace/warning-zone banners, SD card nags, low-power banners, and phantom diopter popups; selectively hide individual stock DJI OSD elements so Betaflight Canvas OSD stays clean; block accidental double-tap Real View while armed (still lets you close it); and keep the goggles awake without screensaver on the bench. High-severity alerts and safety warnings (overheating, low battery, compass/IMU/RC calibration, restricted/altitude zones, failsafe, RTH) are never suppressed. Notification filters are off by default; text matching currently targets English and German captions. All settings apply live.",
+  "description": "Independent live toggles for common DJI Goggles 3 annoyances: suppress camera/vision/gimbal calibration notices, advisory airspace/warning-zone banners, SD card nags, low-power banners, and phantom diopter popups; selectively hide individual stock DJI OSD elements so Betaflight Canvas OSD stays clean; block accidental double-tap Real View while armed (still lets you close it); and keep the goggles awake without screensaver on the bench; and keep DJI's 2.4 GHz module for its remotes silent for pilots without a DJI remote. High-severity alerts and safety warnings (overheating, low battery, compass/IMU/RC calibration, restricted/altitude zones, failsafe, RTH) are never suppressed. Notification filters are off by default; text matching currently targets English and German captions. All settings apply live.",
   "authors": [{ "name": "0x796935" }],
   "license": "AGPL-3.0-or-later",
   "links": {
@@ -20,11 +20,15 @@
     "filters selected non-critical DJI notification banners and popups in dji_glasses",
     "selectively hides chosen stock DJI OSD elements and diopter overlays via opacity only",
     "blocks double-tap Real View while an O4 aircraft is armed (still allows closing it)",
-    "optionally keeps DJI's idle manager awake so the screensaver does not start"
+    "optionally keeps DJI's idle manager awake so the screensaver does not start",
+    "cut_24ghz: stops DJI's service for the 2.4 GHz module of its remotes and holds the module's chip in reset, in every mode, from a minute after the goggles' start; the service is started again when the setting goes off or tinkerglass stops"
   ],
   "build": {
     "preload": {
-      "src": ["qol.c"]
+      "src": ["qol.c", "cut24/spawn.c"]
+    },
+    "bins": {
+      "qol_cut24": { "src": ["cut24/main.c", "cut24/run.c", "cut24/cut.c", "cut24/gfsk.c"] }
     }
   },
   "config": {
@@ -125,6 +129,13 @@
       "default": false,
       "live": true,
       "help": "Logs each unique DJI notification (source, kind, code, level, caption) and OSD/dialog class name once to the tinkerglass log for troubleshooting or adding language-independent IDs. Applies at once."
+    },
+    "cut_24ghz": {
+      "type": "bool",
+      "label": "Permanent 2.4 GHz cut",
+      "default": false,
+      "live": true,
+      "help": "Keeps the goggles' 2.4 GHz module for DJI's remotes silent in every mode, Air Units included, for pilots without a DJI remote. It takes a minute after the goggles' start. A DJI remote has no link while it is on. Switch it off before a DJI firmware update: the updater cannot reach the module while it is off."
     }
   }
 }
