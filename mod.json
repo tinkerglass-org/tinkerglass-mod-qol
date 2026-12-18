@@ -5,7 +5,7 @@
   "name": "Quality of Life",
   "version": "0.1.0",
   "summary": "Filter annoying DJI popups, selectively hide stock OSD clutter, block accidental Real View taps while armed, and keep the goggles awake.",
-  "description": "Independent live toggles for common DJI Goggles 3 annoyances: suppress camera/vision/gimbal calibration notices, advisory airspace/warning-zone banners, SD card nags, low-power banners, and phantom diopter popups; selectively hide individual stock DJI OSD elements so Betaflight Canvas OSD stays clean; block accidental double-tap Real View while armed (still lets you close it); keep the goggles awake without screensaver on the bench; and set FCC mode to on, off or as DJI's marker file says (FCC power exceeds CE limits: use it only where your local radio rules allow it). High-severity alerts and safety warnings (overheating, low battery, compass/IMU/RC calibration, restricted/altitude zones, failsafe, RTH) are never suppressed. Notification filters are off by default; text matching currently targets English and German captions. All settings apply live; FCC mode when the drone reconnects.",
+  "description": "Independent live toggles for common DJI Goggles 3 annoyances: suppress camera/vision/gimbal calibration notices, advisory airspace/warning-zone banners, SD card nags, low-power banners, and phantom diopter popups; selectively hide individual stock DJI OSD elements so Betaflight Canvas OSD stays clean; block accidental double-tap Real View while armed (still lets you close it); keep the goggles awake without screensaver on the bench; and set FCC mode to on, off or as DJI's marker file says (FCC power exceeds CE limits: use it only where your local radio rules allow it). High-severity alerts and safety warnings (overheating, low battery, compass/IMU/RC calibration, restricted/altitude zones, failsafe, RTH) are never suppressed, except two persistent O4 errors matched by exact ID when their own toggle is on (camera calibration error, O4 camera IMU error). Notification filters are off by default; text matching currently targets English and German captions. All settings apply live; FCC mode when the drone reconnects.",
   "authors": [{ "name": "0x796935" }],
   "license": "AGPL-3.0-or-later",
   "links": {
@@ -35,7 +35,14 @@
       "label": "Hide camera calibration errors",
       "default": false,
       "live": true,
-      "help": "Suppresses persistent camera, vision sensor, and gimbal calibration banners and popups (common after swapping O4 cameras or repairs). Compass, IMU, RC calibration, and active calibration progress/results are never hidden. English/German captions. Applies at once."
+      "help": "Suppresses persistent camera, vision sensor, and gimbal calibration banners and popups (common after swapping O4 cameras or repairs), including the O4 camera calibration error matched by its ID in any language (tested with French). Compass, IMU, RC calibration, and active calibration progress/results are never hidden. Other captions: English/German. Applies at once."
+    },
+    "hide_imu_error": {
+      "type": "bool",
+      "label": "Hide O4 camera IMU error",
+      "default": false,
+      "live": true,
+      "help": "Separate opt-in: suppresses only the persistent O4 camera 'IMU error' notification, matched by its ID in any language (tested with French on two Goggles 3). The O4 camera IMU is used for image stabilisation, not by the flight controller. Every other IMU, compass, or RC calibration notice stays visible. Applies at once."
     },
     "hide_geo_warnings": {
       "type": "bool",

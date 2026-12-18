@@ -8,7 +8,8 @@ All toggles are live under **More → tinkerglass → Mods → Quality of Life**
 
 | Setting | Default | What it does |
 |---|---|---|
-| `hide_cal_error` | off | Suppresses persistent camera, vision sensor, and gimbal calibration notices (common after swapping O4 cameras or repairs). Never hides compass, IMU, or RC calibration notices or active calibration progress/results. English/German captions. |
+| `hide_cal_error` | off | Suppresses persistent camera, vision sensor, and gimbal calibration notices (common after swapping O4 cameras or repairs). Never hides compass, IMU, or RC calibration notices or active calibration progress/results. English/German captions, plus the O4 camera calibration error matched by exact ID in any language (see below). |
+| `hide_imu_error` | off | Separate opt-in. Suppresses only the persistent O4 camera IMU error, matched by exact ID in any language. The O4 camera IMU is used for image stabilisation, not by the flight controller. Every other IMU, compass, or RC calibration notice stays visible. |
 | `hide_geo_warnings` | off | Suppresses advisory caution/warning-zone and FlySafe banners. Never hides Restricted Zone, Altitude Zone, landing, or unable-to-take-off alerts. English/German captions. |
 | `hide_sd_warnings` | off | Suppresses No SD Card, slow card, and storage-full banners (handy when recording only on the O4 Air Unit or bench-testing). English/German captions. |
 | `hide_low_power` | off | Suppresses the O4 Air Unit pre-arming Low-Power Mode banner. English/German captions. |
@@ -26,8 +27,14 @@ All toggles are live under **More → tinkerglass → Mods → Quality of Life**
 
 ## Safety & Limits
 
-- **Critical safety warnings are never hidden:** Highest-severity notifications (`NOTE_LEVEL >= 3`), overheating/temperature, low/critical battery, compass/IMU/RC calibration, active calibration progress/results, Restricted/Altitude Zone enforcement (`Landing`, `Unable to take off`, `Move away`), failsafe, RTH, and motor/ESC alerts are explicitly allowlisted in `rules.h` and always shown.
+- **Critical safety warnings are never hidden:** Highest-severity notifications (`NOTE_LEVEL >= 3`), overheating/temperature, low/critical battery, compass/IMU/RC calibration, active calibration progress/results, Restricted/Altitude Zone enforcement (`Landing`, `Unable to take off`, `Move away`), failsafe, RTH, and motor/ESC alerts are explicitly allowlisted in `rules.h` and always shown. The only exceptions are the two exact-ID matches below, each behind its own opt-in toggle (both off by default).
 - **Language note:** Notification caption matching currently targets English and German strings and defaults to off. `rules.h` already supports exact `(source, kind, code)` matching (`NOTE_SOURCE` at `+0x7c`); language-independent IDs can be added as they are captured with `log_debug=1` on hardware.
+- **Exact-ID matches (any language):** captured with `log_debug=1` on fw `01.00.1600` with the goggles set to French, and verified on hardware. Each also requires a keyword in the caption, so a reused ID cannot hide another notification.
+
+  | Toggle | `kind` | `code` | `level` | French caption | Tested on |
+  |---|---|---|---|---|---|
+  | `hide_cal_error` | 7168 | 523 | 4 | *Erreur d'étalonnage de la caméra* | 1 pair of Goggles 3 |
+  | `hide_imu_error` | 7428 | 6 | 3 | *Erreur de l'IMU* | 2 pairs of Goggles 3 |
 - **Opacity-only OSD suppression:** Hidden OSD views and diopter overlays only have their opacity set to `0` (`bgsupp.h`), never their visibility, so DJI's focus tree stays intact and turning a toggle off restores the exact stock opacity.
 - **Coexistence:** Leaves `analog`'s connection/no-signal notifications (`(6, 16)` and `(8, 12)`) untouched and chains cleanly onto `core.display`'s `double_tap` GOT hook. Note that if both `qol` and `analog` suppress the same view or hold `stay_awake` simultaneously, turning one off while the other holds it may require a tick to re-apply.
 - **FCC:** the setting is the only thing that decides; the marker files are never created, changed or removed. Not yet tried on the goggles by this change (the hooks are tested on the host against pretended DJI functions).

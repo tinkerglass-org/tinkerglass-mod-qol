@@ -84,6 +84,38 @@ static void test_notifications(void)
     assert(qol_note_hidden(ALL_NOTE, 0, 8, 12, 1, "No SD Card", "") == 0);
 }
 
+static void test_o4_exact_ids(void)
+{
+    /* Real fw 01.00.1600 captures (French UI, decoded captions as qol_utf16_ascii_lower emits them) */
+    const char *cam = "erreur d??talonnage de la cam?ra";
+    const char *imu = "erreur de l?imu";
+    const unsigned ALL_NOTE = QOL_HIDE_CAL_ERROR | QOL_HIDE_GEO_WARNINGS | QOL_HIDE_SD_WARNINGS | QOL_HIDE_LOW_POWER;
+
+    /* Camera calibration error (7168, 523), level 4: hidden only by hide_cal_error */
+    assert(qol_note_hidden(QOL_HIDE_CAL_ERROR, 2, 7168, 523, 4, cam, "") == 1);
+    assert(qol_note_hidden(0u, 2, 7168, 523, 4, cam, "") == 0);
+    assert(qol_note_hidden(QOL_HIDE_IMU_ERROR, 2, 7168, 523, 4, cam, "") == 0);
+    assert(qol_note_hidden(QOL_HIDE_CAL_ERROR, 2, 7168, 524, 4, cam, "") == 0);   /* neighbouring code */
+    assert(qol_note_hidden(QOL_HIDE_CAL_ERROR, 2, 7168, 523, 4, "?", "") == 0);   /* keyword required */
+
+    /* O4 camera IMU error (7428, 6), level 3: hidden only by the separate hide_imu_error */
+    assert(qol_note_hidden(QOL_HIDE_IMU_ERROR, 2, 7428, 6, 3, imu, "") == 1);
+    assert(qol_note_hidden(0u, 2, 7428, 6, 3, imu, "") == 0);
+    assert(qol_note_hidden(ALL_NOTE, 2, 7428, 6, 3, imu, "") == 0);
+    assert(qol_note_hidden(QOL_HIDE_IMU_ERROR, 2, 7428, 7, 3, imu, "") == 0);     /* neighbouring code */
+    assert(qol_note_hidden(QOL_HIDE_IMU_ERROR, 2, 7428, 6, 3, "?", "") == 0);     /* keyword required */
+
+    /* hide_imu_error never touches other IMU/compass/RC notices or calibration progress */
+    const unsigned EVERY = ALL_NOTE | QOL_HIDE_IMU_ERROR;
+    assert(qol_note_hidden(EVERY, 1, 1, 12, 1, "IMU calibration required", "") == 0);
+    assert(qol_note_hidden(EVERY, 1, 1, 14, 1, "IMU calibration successful", "") == 0);
+    assert(qol_note_hidden(EVERY, 1, 1, 10, 1, "Compass calibration required", "") == 0);
+    assert(qol_note_hidden(EVERY, 1, 1, 2, QOL_NOTE_LEVEL_CRITICAL, imu, "") == 0);
+
+    /* Real French "no signal" notification stays visible with everything enabled */
+    assert(qol_note_hidden(EVERY, 2, 5888, 1, 4, "aucun signal de transmission d'image", "") == 0);
+}
+
 static void test_osd_classes(void)
 {
     /* Verified fw 01.00.1600 classes */
@@ -142,6 +174,7 @@ int main(int argc, char **argv)
     }
     test_utf16();
     test_notifications();
+    test_o4_exact_ids();
     test_osd_classes();
     test_armed_tap_gate();
     printf("qol_rules: ok\n");

@@ -30,6 +30,7 @@ enum {
     QOL_OSD_AIRCRAFT      = 1u << 11,
     QOL_OSD_GUIDES        = 1u << 12,
     QOL_LOG_DEBUG         = 1u << 13,
+    QOL_HIDE_IMU_ERROR    = 1u << 14,
 };
 
 /* Stock DJI notification IDs owned by the analog mod (stock_ui.c) — never touch them here */
@@ -37,6 +38,16 @@ enum {
 #define QOL_NOTE_ANALOG_CONNECTING_CODE  16
 #define QOL_NOTE_ANALOG_FAILED_KIND      8
 #define QOL_NOTE_ANALOG_FAILED_CODE      12
+
+/* Persistent O4 notifications matched by exact ID (language-independent), captured with
+ * log_debug=1 on fw 01.00.1600 with a French UI. DJI raises both at level >= 3, so they are
+ * matched before the level gate, and only when their own opt-in toggle is on.
+ *   - Camera calibration error ("Erreur d'étalonnage de la caméra"), level 4: hide_cal_error
+ *   - O4 camera IMU error ("Erreur de l'IMU"), level 3: hide_imu_error */
+#define QOL_NOTE_O4_CAM_CAL_KIND  7168
+#define QOL_NOTE_O4_CAM_CAL_CODE  523
+#define QOL_NOTE_O4_IMU_ERR_KIND  7428
+#define QOL_NOTE_O4_IMU_ERR_CODE  6
 
 /* High-severity MxNotificationNotification level (+0x78): never suppress critical alerts */
 #define QOL_NOTE_LEVEL_CRITICAL 3
@@ -53,6 +64,7 @@ typedef struct {
 
 static const qol_cfg_spec QOL_CFG_SPECS[] = {
     { "hide_cal_error",      QOL_HIDE_CAL_ERROR,    0 },
+    { "hide_imu_error",      QOL_HIDE_IMU_ERROR,    0 },
     { "hide_geo_warnings",   QOL_HIDE_GEO_WARNINGS, 0 },
     { "hide_sd_warnings",    QOL_HIDE_SD_WARNINGS,  0 },
     { "hide_low_power",      QOL_HIDE_LOW_POWER,    0 },
@@ -178,6 +190,17 @@ static inline int qol_note_hidden_ex(unsigned cfg, int source, int kind, int cod
     if ((kind == QOL_NOTE_ANALOG_CONNECTING_KIND && code == QOL_NOTE_ANALOG_CONNECTING_CODE) ||
         (kind == QOL_NOTE_ANALOG_FAILED_KIND && code == QOL_NOTE_ANALOG_FAILED_CODE))
         return 0;
+
+    /* Exact-ID matches for persistent O4 errors (see QOL_NOTE_O4_* above). Each also requires a
+     * keyword in a caption, so a reused (kind, code) pair cannot hide an unrelated notification. */
+    if ((cfg & QOL_HIDE_CAL_ERROR) &&
+        kind == QOL_NOTE_O4_CAM_CAL_KIND && code == QOL_NOTE_O4_CAM_CAL_CODE &&
+        (qol_contains_ci(line, "cam") || qol_contains_ci(toast, "cam")))
+        return 1;
+    if ((cfg & QOL_HIDE_IMU_ERROR) &&
+        kind == QOL_NOTE_O4_IMU_ERR_KIND && code == QOL_NOTE_O4_IMU_ERR_CODE &&
+        (qol_contains_ci(line, "imu") || qol_contains_ci(toast, "imu")))
+        return 1;
 
     /* Never hide highest-severity notifications regardless of language or text */
     if (level >= QOL_NOTE_LEVEL_CRITICAL) return 0;
