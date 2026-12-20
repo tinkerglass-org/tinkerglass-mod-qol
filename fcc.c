@@ -28,6 +28,7 @@
 #include <unistd.h>
 
 #include "fcc.h"
+#include "tg_sym.h"
 
 #define EXPORT __attribute__((visibility("default")))
 #ifndef MARK_CARD                       /* overridden by the host test */
@@ -114,7 +115,7 @@ static int wants_fcc(void) {
 EXPORT int _Z17utilSendEventSynchhhhPvjS_Pjhj(uint8_t host, uint8_t index, uint8_t set, uint8_t cmd, void *data, uint32_t len,
                                              void *ack, uint32_t *ack_len, uint8_t tries, uint32_t timeout) {
     static int (*real)(uint8_t, uint8_t, uint8_t, uint8_t, void *, uint32_t, void *, uint32_t *, uint8_t, uint32_t);
-    if (!real) *(void **)&real = dlsym(RTLD_NEXT, SEND_EVENT);
+    if (!real) *(void **)&real = tg_sym_next(SEND_EVENT, NULL);
     if (!real) return -1;
     int ham = -1;
     uint16_t param;
@@ -132,13 +133,13 @@ EXPORT int _Z17utilSendEventSynchhhhPvjS_Pjhj(uint8_t host, uint8_t index, uint8
 /* What the UI shows of it. Assumed int (*)(int); not checked against the firmware. */
 EXPORT int DeviceVTAbilityHAMEnabled_Push(int on) {
     static int (*real)(int);
-    if (!real) *(void **)&real = dlsym(RTLD_NEXT, "DeviceVTAbilityHAMEnabled_Push");
+    if (!real) *(void **)&real = tg_sym_next("DeviceVTAbilityHAMEnabled_Push", NULL);
     return real ? real(on && H && !wants_fcc() ? 0 : on) : 0;
 }
 
 void fcc_init(const tg_host *host) {
     atomic_store_explicit(&g_host, host, memory_order_relaxed);
-    if (!dlsym(RTLD_NEXT, SEND_EVENT))
+    if (!tg_sym_next(SEND_EVENT, NULL))
         TG_LOG(host, TG_WARN, "fcc: DJI's send function is not found (yet): Off after On may need a goggles restart");
     TG_LOG(host, TG_INFO, "fcc: ready, %s", NAMES[mode()]);
 }

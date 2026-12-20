@@ -1,9 +1,9 @@
 /*
- * qol — Quality of Life tweaks for DJI Goggles 3 (fw 01.00.1600).
+ * qol — Quality of Life tweaks for DJI Goggles 3 (fw 01.00.1600) and Goggles N3 (fw 01.00.0900).
  *
  * Preload mod in dji_glasses with independent live toggles (mod.json, rules.h):
  *   - Notification filter: wraps DuNotificationViewCapsule_UpdateCaption and
- *     DuNotificationViewToast_PopUpWithNotification via RTLD_NEXT to hide selected
+ *     DuNotificationViewToast_PopUpWithNotification to hide selected
  *     non-critical banners/toasts (camera/vision/gimbal calibration notices, advisory
  *     warning zones, SD card nags, low-power mode). High-severity alerts (level >= 3),
  *     safety/flight/airspace-enforcement notices, and the analog mod's own notifications
@@ -23,7 +23,8 @@
  *
  * Every subsystem resolves its symbols independently and degrades gracefully if any
  * symbol is absent. Every exported wrapper checks active() so child processes that
- * inherit LD_PRELOAD pass straight through to RTLD_NEXT.
+ * inherit LD_PRELOAD pass straight through to the real function. Symbols are looked up with
+ * tg_sym.h: the N3 loads libew_gls.so RTLD_LOCAL, where plain dlsym finds nothing.
  *
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
@@ -38,6 +39,7 @@
 #include <time.h>
 
 #include "tg.h"
+#include "tg_sym.h"
 #include "bgsupp.h"
 #include "doubletap.h"
 #include "fcc.h"
@@ -48,9 +50,10 @@ TG_MOD("qol");
 #define EXPORT __attribute__((visibility("default")))
 #define REAL(ret, name, ...) \
     static ret (*real)(__VA_ARGS__); \
-    if (!real) real = (ret (*)(__VA_ARGS__))dlsym(RTLD_NEXT, name)
+    if (!real) real = (ret (*)(__VA_ARGS__))tg_sym_next(name, NULL)
 
-/* Verified MxNotificationNotification & Embedded Wizard layout on G3 fw 01.00.1600 */
+/* Verified MxNotificationNotification & Embedded Wizard layout on G3 fw 01.00.1600, and the same in the
+ * accessors of N3 fw 01.00.0900 */
 #define LINE_CAPTION  0x48
 #define NOTE_CAPTION  0x58
 #define NOTE_LEVEL    0x78
@@ -448,8 +451,8 @@ static long hook_vlv_tap(void *self)
 static void patch_double_tap(void)
 {
     if (g_tap_patched == 2) return;
-    if (!g_vst_inst)  g_vst_inst  = (vst_inst_fn)dlsym(RTLD_DEFAULT, DT_SYM_VST_INSTANCE);
-    if (!g_vst_state) g_vst_state = (vst_state_fn)dlsym(RTLD_DEFAULT, DT_SYM_VST_STATE);
+    if (!g_vst_inst)  g_vst_inst  = (vst_inst_fn)tg_sym(DT_SYM_VST_INSTANCE);
+    if (!g_vst_state) g_vst_state = (vst_state_fn)tg_sym(DT_SYM_VST_STATE);
     if (!g_vst_inst || !g_vst_state) {
         TG_LOG(H, TG_WARN, "VstManager state API not found; block_tap_armed inactive");
         return;
@@ -487,7 +490,7 @@ static unsigned read_cfg(unsigned fallback)
 static void resolve_ui_symbols(void)
 {
     int ok = 1;
-#define S(f, n) (ok &= (*(void **)&(f) = dlsym(RTLD_DEFAULT, n)) != NULL)
+#define S(f, n) (ok &= (*(void **)&(f) = tg_sym(n)) != NULL)
     S(U.count, "CoreGroup_CountViews");
     S(U.at, "CoreGroup_GetViewAtIndex");
     S(U.get_opacity, "CoreGroup_OnGetOpacity");
@@ -496,32 +499,32 @@ static void resolve_ui_symbols(void)
     S(U.vmt_group, "__vmt_CoreGroup");
     S(U.vmt_osd, "__vmt_DuOSDView");
 #undef S
-    U.vmt_image      = dlsym(RTLD_DEFAULT, "__vmt_ViewsImage");
-    if (U.vmt_image) *(void **)&U.image_opacity = dlsym(RTLD_DEFAULT, "ViewsImage_OnSetOpacity");
-    U.vmt_oa         = dlsym(RTLD_DEFAULT, "__vmt_DuOSDOALayer");
-    U.vmt_record     = dlsym(RTLD_DEFAULT, "__vmt_DuOSDRecordAndCapture");
-    U.vmt_indicators = dlsym(RTLD_DEFAULT, "__vmt_DuOSDRecordIndicators");
-    U.vmt_notes      = dlsym(RTLD_DEFAULT, "__vmt_DuNotificationViewView");
-    U.vmt_capsule    = dlsym(RTLD_DEFAULT, "__vmt_DuNotificationViewCapsule");
-    U.vmt_toast      = dlsym(RTLD_DEFAULT, "__vmt_DuNotificationViewToast");
-    U.vmt_dialogs    = dlsym(RTLD_DEFAULT, "__vmt_DuGlobalDialogsGlobalDialogLayer");
-    *(void **)&U.capsule_event = dlsym(RTLD_DEFAULT, "DuNotificationViewCapsule_onEvent");
-    *(void **)&U.toast_event   = dlsym(RTLD_DEFAULT, "DuNotificationViewToast_onEvent");
-    *(void **)&U.auto_obj      = dlsym(RTLD_DEFAULT, "EwGetAutoObject");
+    U.vmt_image      = tg_sym("__vmt_ViewsImage");
+    if (U.vmt_image) *(void **)&U.image_opacity = tg_sym("ViewsImage_OnSetOpacity");
+    U.vmt_oa         = tg_sym("__vmt_DuOSDOALayer");
+    U.vmt_record     = tg_sym("__vmt_DuOSDRecordAndCapture");
+    U.vmt_indicators = tg_sym("__vmt_DuOSDRecordIndicators");
+    U.vmt_notes      = tg_sym("__vmt_DuNotificationViewView");
+    U.vmt_capsule    = tg_sym("__vmt_DuNotificationViewCapsule");
+    U.vmt_toast      = tg_sym("__vmt_DuNotificationViewToast");
+    U.vmt_dialogs    = tg_sym("__vmt_DuGlobalDialogsGlobalDialogLayer");
+    *(void **)&U.capsule_event = tg_sym("DuNotificationViewCapsule_onEvent");
+    *(void **)&U.toast_event   = tg_sym("DuNotificationViewToast_onEvent");
+    *(void **)&U.auto_obj      = tg_sym("EwGetAutoObject");
 
-    U.status = dlsym(RTLD_DEFAULT, "DuOSDgCommonStatus");
-    U.status_class = dlsym(RTLD_DEFAULT, "__vmt_DuOSDCommonStatus");
-    *(void **)&U.connected = dlsym(RTLD_DEFAULT, "DuOSDCommonStatus_OnGetIsUavConnectedProp");
+    U.status = tg_sym("DuOSDgCommonStatus");
+    U.status_class = tg_sym("__vmt_DuOSDCommonStatus");
+    *(void **)&U.connected = tg_sym("DuOSDCommonStatus_OnGetIsUavConnectedProp");
     if (U.status && U.status_class && U.connected)
-        *(void **)&U.motors = dlsym(RTLD_DEFAULT, "DuOSDCommonStatus_OnGetIsMotorUpProp");
+        *(void **)&U.motors = tg_sym("DuOSDCommonStatus_OnGetIsMotorUpProp");
 
-    U.idle = dlsym(RTLD_DEFAULT, "DuPowerManagementgIdleManager");
-    U.idle_class = dlsym(RTLD_DEFAULT, "__vmt_DuPowerManagementIdleManager");
-    *(void **)&U.idle_state  = dlsym(RTLD_DEFAULT, "MxPowerManagementIdleManager_OnGetState");
-    *(void **)&U.has_reason  = dlsym(RTLD_DEFAULT, "MxPowerManagementIdleManager_Busy");
-    *(void **)&U.leave_busy  = dlsym(RTLD_DEFAULT, "MxPowerManagementIdleManager_onLeaveBusy");
+    U.idle = tg_sym("DuPowerManagementgIdleManager");
+    U.idle_class = tg_sym("__vmt_DuPowerManagementIdleManager");
+    *(void **)&U.idle_state  = tg_sym("MxPowerManagementIdleManager_OnGetState");
+    *(void **)&U.has_reason  = tg_sym("MxPowerManagementIdleManager_Busy");
+    *(void **)&U.leave_busy  = tg_sym("MxPowerManagementIdleManager_onLeaveBusy");
     if (U.idle && U.idle_class && U.idle_state && U.has_reason && U.leave_busy)
-        *(void **)&U.become_busy = dlsym(RTLD_DEFAULT, "MxPowerManagementIdleManager_onBecomeBusy");
+        *(void **)&U.become_busy = tg_sym("MxPowerManagementIdleManager_onBecomeBusy");
 
     U.ready = ok;
     if (!ok) TG_LOG(H, TG_WARN, "libew_gls UI symbols missing; OSD/notification helpers inactive");
@@ -532,7 +535,7 @@ static void *late_init(void *arg)
 {
     (void)arg;
     for (int i = 0; i < 100; i++) {
-        if (dlsym(RTLD_DEFAULT, "CoreGroup_CountViews") && dlsym(RTLD_DEFAULT, DT_SYM_VST_INSTANCE)) break;
+        if (tg_sym("CoreGroup_CountViews") && tg_sym(DT_SYM_VST_INSTANCE)) break;
         struct timespec ts = { 0, 100000000 }; /* 100 ms */
         nanosleep(&ts, NULL);
     }
@@ -563,7 +566,7 @@ EXPORT int tg_mod_init(const tg_host *host)
     H = host;
     fcc_init(host);
     __atomic_store_n(&g_cfg, read_cfg(qol_defaults()), __ATOMIC_RELAXED);
-    if (dlsym(RTLD_DEFAULT, DT_SYM_VST_INSTANCE)) patch_double_tap();
+    if (tg_sym(DT_SYM_VST_INSTANCE)) patch_double_tap();
     pthread_t th;
     pthread_attr_t a;
     pthread_attr_init(&a);
