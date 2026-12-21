@@ -1,6 +1,7 @@
 # Quality of Life (`qol`)
 
-Independent live toggles for common DJI Goggles 3 (fw `01.00.1600`) and Goggles N3 (fw `01.00.0900`) annoyances.
+Independent live toggles for common DJI Goggles 3 (fw `01.00.1600`) and Goggles N3 (fw `01.00.0900`) annoyances, and a screen to set
+the goggles' clock.
 
 ## Features
 
@@ -24,9 +25,17 @@ All toggles are live under **More → tinkerglass → Mods → Quality of Life**
 | `log_debug` | off | Logs each unique DJI notification (`src`, `kind`, `code`, `level`, caption) and OSD/dialog class name once to the tinkerglass log for troubleshooting or adding language-independent IDs. |
 | `fcc` | Auto | FCC mode **Auto / Off / On**, without touching a file of DJI's. Each time the drone links, the stock UI looks for the marker file `ham_cfg_support` on the card and in `/factory_data` and sends the answer to the radio and the drone; this answers both lookups (On: both are there; Off: neither; Auto: the real answer) and, while Off, turns the "FCC on" that the stock UI still remembers into "off" in its message (a 0 is never made a 1). Auto follows the marker files live: removing one turns FCC off at the next link. Applies when the drone reconnects. **FCC transmit power exceeds CE limits: use it only where your local radio rules allow it.** |
 
+### Set clock
+
+**Quality of Life → Set clock** shows the goggles' time and sets it: LEFT and RIGHT pick the hour, minute, second, day, month, year or time zone,
+UP and DOWN change it, OK sets the clock, BACK leaves. The fields keep running while you edit them. The time zone is a plain offset
+(`UTC+1`) in whole hours, as DJI's clock service keeps it; it has no daylight saving time, so in summer pick the offset of your summer time.
+Unless you change the zone, the goggles keep theirs.
+
 ## Safety & Limits
 
 - **Goggles N3:** symbols and the notification layout were checked against firmware `01.00.0900`. Tested on the goggles: `hide_osd_sd`, and the FCC lookup on Auto. The other toggles are not tested there yet.
+- **Clock:** set with tinkerglass's `tg_clock_set` (SDK 1.10, core.hub 1.1), which sends DJI's own message and reads the clock back. The screen's earlier version, which sent the message itself, was tested on the N3 (time and zone, also after a restart, and the dates of recordings); this one is untested on goggles.
 - **Critical safety warnings are never hidden:** Highest-severity notifications (`NOTE_LEVEL >= 3`), overheating/temperature, low/critical battery, compass/IMU/RC calibration, active calibration progress/results, Restricted/Altitude Zone enforcement (`Landing`, `Unable to take off`, `Move away`), failsafe, RTH, and motor/ESC alerts are explicitly allowlisted in `rules.h` and always shown.
 - **Language note:** Notification caption matching currently targets English and German strings and defaults to off. `rules.h` already supports exact `(source, kind, code)` matching (`NOTE_SOURCE` at `+0x7c`); language-independent IDs can be added as they are captured with `log_debug=1` on hardware.
 - **Opacity-only OSD suppression:** Hidden OSD views and diopter overlays only have their opacity set to `0` (`bgsupp.h`), never their visibility, so DJI's focus tree stays intact and turning a toggle off restores the exact stock opacity.
@@ -40,7 +49,7 @@ From a sibling `tinkerglass` checkout:
 
 ```sh
 ./tg dev pack --dir=../tinkerglass-mod-qol
-# all tests: with this checkout in tinkerglass's mods-external/qol
+# the clock screen's and the FCC tests: with this checkout in tinkerglass's mods-external/qol
 pnpm exec tsx --test mods-external/qol/test/*.test.ts
 cc -O1 -Wall -Wextra -Werror -std=gnu11 -o /tmp/qol_rules ../tinkerglass-mod-qol/test/rules_driver.c && /tmp/qol_rules
 ```

@@ -1,11 +1,11 @@
 {
   "schema": 3,
-  "sdk": "^1.6.0",
+  "sdk": "^1.10.0",
   "id": "qol",
   "name": "Quality of Life",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "summary": "Filter annoying DJI popups, selectively hide stock OSD clutter, block accidental Real View taps while armed, and keep the goggles awake.",
-  "description": "Independent live toggles for common DJI Goggles 3 and N3 annoyances: suppress camera/vision/gimbal calibration notices, advisory airspace/warning-zone banners, SD card nags, low-power banners, and phantom diopter popups; selectively hide individual stock DJI OSD elements so Betaflight Canvas OSD stays clean; block accidental double-tap Real View while armed (still lets you close it); keep the goggles awake without screensaver on the bench; and set FCC mode to on, off or as DJI's marker file says (FCC power exceeds CE limits: use it only where your local radio rules allow it). High-severity alerts and safety warnings (overheating, low battery, compass/IMU/RC calibration, restricted/altitude zones, failsafe, RTH) are never suppressed. Notification filters are off by default; text matching currently targets English and German captions. All settings apply live; FCC mode when the drone reconnects.",
+  "description": "Independent live toggles for common DJI Goggles 3 and N3 annoyances: suppress camera/vision/gimbal calibration notices, advisory airspace/warning-zone banners, SD card nags, low-power banners, and phantom diopter popups; selectively hide individual stock DJI OSD elements so Betaflight Canvas OSD stays clean; block accidental double-tap Real View while armed (still lets you close it); keep the goggles awake without screensaver on the bench; and set FCC mode to on, off or as DJI's marker file says (FCC power exceeds CE limits: use it only where your local radio rules allow it). High-severity alerts and safety warnings (overheating, low battery, compass/IMU/RC calibration, restricted/altitude zones, failsafe, RTH) are never suppressed. Notification filters are off by default; text matching currently targets English and German captions. Set clock sets the date, time and time zone on the goggles. All settings apply live; FCC mode when the drone reconnects.",
   "images": [
     "docs/screenshots/settings1.png",
     "docs/screenshots/settings2.png",
@@ -18,7 +18,7 @@
     "issues": "https://github.com/tinkerglass-org/tinkerglass-mod-qol/issues"
   },
   "platforms": { "zv902": "1.0.1600", "zv300": "1.0.900" },
-  "requires": { "core.display": "^1.1.0" },
+  "requires": { "core.display": "^1.1.0", "core.hub": "^1.1.0" },
   "maturity": "beta",
   "default": false,
   "capabilities": [
@@ -26,14 +26,19 @@
     "selectively hides chosen stock DJI OSD elements and diopter overlays via opacity only",
     "blocks double-tap Real View while an O4 aircraft is armed (still allows closing it)",
     "optionally keeps DJI's idle manager awake so the screensaver does not start",
+    "sets the goggles' date, time and time zone on request, with core.hub's clock program (tg_clock.h), which sends DJI's own message",
     "answers the stock UI's lookup of the FCC marker file (ham_cfg_support) with the chosen state and leaves the files alone; while FCC is off, turns the \"FCC on\" that the stock UI still remembers into \"off\" in its message to the radio and the drone"
   ],
   "build": {
     "preload": {
       "src": ["qol.c", "fcc.c"],
       "cflags": ["-U_FORTIFY_SOURCE"]
-    }
+    },
+    "bins": { "qol_clock": { "src": ["clock/clock.c"], "use": ["ui"] } }
   },
+  "menu": [
+    { "label": "Set clock", "subtitle": "Date, time and time zone", "run": "qol_clock", "kind": "app", "page_label": "Set clock", "priority": 400 }
+  ],
   "config": {
     "hide_cal_error": {
       "type": "bool",
