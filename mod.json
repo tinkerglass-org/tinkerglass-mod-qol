@@ -1,11 +1,11 @@
 {
   "schema": 3,
-  "sdk": "^1.2.0",
+  "sdk": "^1.6.0",
   "id": "qol",
   "name": "Quality of Life",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "summary": "Filter annoying DJI popups, selectively hide stock OSD clutter, block accidental Real View taps while armed, and keep the goggles awake.",
-  "description": "Independent live toggles for common DJI Goggles 3 annoyances: suppress camera/vision/gimbal calibration notices, advisory airspace/warning-zone banners, SD card nags, low-power banners, and phantom diopter popups; selectively hide individual stock DJI OSD elements so Betaflight Canvas OSD stays clean; block accidental double-tap Real View while armed (still lets you close it); keep the goggles awake without screensaver on the bench; and set FCC mode to on, off or as DJI's marker file says (FCC power exceeds CE limits: use it only where your local radio rules allow it). High-severity alerts and safety warnings (overheating, low battery, compass/IMU/RC calibration, restricted/altitude zones, failsafe, RTH) are never suppressed. Notification filters are off by default; text matching currently targets English and German captions. All settings apply live; FCC mode when the drone reconnects.",
+  "description": "Independent live toggles for common DJI Goggles 3 and N3 annoyances: suppress camera/vision/gimbal calibration notices, advisory airspace/warning-zone banners, SD card nags, low-power banners, and phantom diopter popups; selectively hide individual stock DJI OSD elements so Betaflight Canvas OSD stays clean; block accidental double-tap Real View while armed (still lets you close it); keep the goggles awake without screensaver on the bench; and set FCC mode to on, off or as DJI's marker file says (FCC power exceeds CE limits: use it only where your local radio rules allow it). High-severity alerts and safety warnings (overheating, low battery, compass/IMU/RC calibration, restricted/altitude zones, failsafe, RTH) are never suppressed. Notification filters are off by default; text matching currently targets English and German captions. All settings apply live; FCC mode when the drone reconnects.",
   "images": [
     "docs/screenshots/settings1.png",
     "docs/screenshots/settings2.png",
@@ -17,7 +17,7 @@
     "source": "https://github.com/tinkerglass-org/tinkerglass-mod-qol",
     "issues": "https://github.com/tinkerglass-org/tinkerglass-mod-qol/issues"
   },
-  "platforms": { "zv902": "1.0.1600" },
+  "platforms": { "zv902": "1.0.1600", "zv300": "1.0.900" },
   "requires": { "core.display": "^1.1.0" },
   "maturity": "beta",
   "default": false,
