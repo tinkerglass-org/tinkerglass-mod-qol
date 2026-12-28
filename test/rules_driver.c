@@ -168,6 +168,312 @@ static void test_reverse_joystick(void)
     assert(syn.code == KEY_UP);
 }
 
+static void test_race_exit(void)
+{
+    const qol_fmt FOUR_K = { 16, 6, 1 }, RACE = { QOL_RACE_RES, QOL_RACE_FPS, 1 }, OTHER = { 45, 7, 1 };
+    const unsigned P = QOL_RACE_PREVIOUS;
+    const int W = QOL_RACE_4K_FOV;
+    qol_race r = { 0 };
+
+    assert(qol_race_mode("Previous") == QOL_RACE_PREVIOUS && qol_race_mode("4K60") == QOL_RACE_4K60);
+    assert(qol_race_mode("Off") == 0 && qol_race_mode("") == 0 && qol_race_mode(NULL) == 0);
+    assert((QOL_RACE_EXIT & QOL_RACE_PREVIOUS) && (QOL_RACE_EXIT & QOL_RACE_4K60) && QOL_RACE_PREVIOUS != QOL_RACE_4K60);
+    for (int i = 0; i < QOL_NCFG; i++) assert(!(QOL_CFG_SPECS[i].bit & QOL_RACE_EXIT));
+    /* Off: nothing armed, whatever is remembered */
+    assert(qol_race_on(&r, 1, FOUR_K, W) == QOL_RACE_SAVED && qol_race_off(&r, 0, RACE, 0) == 0 && r.state == QOL_RACE_IDLE);
+    r = (qol_race){ 0 };
+
+    /* The stock resolution menu's conditions, plus armed */
+    assert(qol_race_can_post(1, 0, 1, 0, 0) == 1);
+    assert(qol_race_can_post(0, 0, 1, 0, 0) == 0);
+    assert(qol_race_can_post(1, 1, 1, 0, 0) == 0);
+    assert(qol_race_can_post(1, 0, 0, 0, 0) == 0 && qol_race_can_post(1, 0, 2, 0, 0) == 0);   /* not video mode */
+    assert(qol_race_can_post(1, 0, 1, 2, 0) == 0 && qol_race_can_post(1, 0, 1, 3, 0) == 0 &&
+           qol_race_can_post(1, 0, 1, 4, 0) == 0);
+    assert(qol_race_can_post(1, 0, 1, 1, 0) == 1);
+    assert(qol_race_can_post(1, 0, 1, 0, 3) == 0);
+
+    /* Nothing armed: no step does anything */
+    assert(qol_race_step(&r, 0, 1, 0, 1, RACE, W) == QOL_RACE_NONE);
+    /* Turned off without a format remembered (race mode on since boot) */
+    assert(qol_race_off(&r, 0, RACE, P) == 0 && r.state == QOL_RACE_IDLE);
+    /* Turned on with no aircraft linked: nothing to go back to */
+    assert(qol_race_on(&r, 0, FOUR_K, W) == QOL_RACE_FORGOT && !r.have_saved);
+
+    /* On, off, the radio's answer, a settle, one post, the camera reports it */
+    assert(qol_race_on(&r, 1, FOUR_K, W) == QOL_RACE_SAVED && qol_fmt_eq(r.saved, FOUR_K));
+    assert(qol_race_off(&r, 1000, RACE, P) == 1);
+    assert(qol_race_step(&r, 1250, 1, 1, 1, RACE, W) == QOL_RACE_NONE);        /* still reported on */
+    assert(qol_race_step(&r, 1500, 1, 0, 1, RACE, W) == QOL_RACE_NONE);        /* reported off: settle */
+    assert(qol_race_step(&r, 1500 + QOL_RACE_SETTLE_MS - 1, 1, 0, 1, RACE, W) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, 1500 + QOL_RACE_SETTLE_MS, 1, 0, 1, RACE, W) == QOL_RACE_POST && r.posts == 1);
+    assert(qol_race_step(&r, 3500 + QOL_RACE_VERIFY_MS - 1, 1, 0, 1, RACE, W) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, 3500 + QOL_RACE_VERIFY_MS, 1, 0, 1, FOUR_K, W) == QOL_RACE_DONE && r.state == QOL_RACE_IDLE);
+    assert(qol_race_step(&r, 9000, 1, 0, 1, FOUR_K, W) == QOL_RACE_NONE);
+
+    /* Its format is used up: race mode turned off without having been turned on here restores nothing */
+    assert(qol_race_off(&r, 9000, RACE, P) == 0);
+
+    /* Not taken: posted QOL_RACE_POSTS times, each wait longer, then given up before the deadline */
+    assert(qol_race_on(&r, 1, FOUR_K, W) == QOL_RACE_SAVED && qol_race_off(&r, 0, RACE, P) == 1);
+    assert(qol_race_step(&r, 0, 1, 0, 1, RACE, W) == QOL_RACE_NONE);
+    int64_t t = QOL_RACE_SETTLE_MS;
+    for (int i = 1; i <= QOL_RACE_POSTS; i++) {
+        assert(qol_race_step(&r, t, 1, 0, 1, RACE, W) == QOL_RACE_POST && r.posts == i);
+        t += QOL_RACE_VERIFY_MS * i;
+        assert(qol_race_step(&r, t - 1, 1, 0, 1, RACE, W) == QOL_RACE_NONE);
+    }
+    assert(t < QOL_RACE_GIVEUP_MS);
+    assert(qol_race_step(&r, t, 1, 0, 1, RACE, W) == QOL_RACE_GAVE_UP && r.state == QOL_RACE_IDLE && !r.have_saved);
+
+    /* Armed or recording: waits, posts once it may, gives up at the deadline */
+    assert(qol_race_on(&r, 1, FOUR_K, W) == QOL_RACE_SAVED && qol_race_off(&r, 0, RACE, P) == 1);
+    assert(qol_race_step(&r, 100, 1, 0, 0, RACE, W) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, 30000, 1, 0, 0, RACE, W) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, 30250, 1, 0, 1, RACE, W) == QOL_RACE_POST);
+    assert(qol_race_step(&r, QOL_RACE_GIVEUP_MS, 1, 0, 1, RACE, W) == QOL_RACE_GAVE_UP);
+    /* A post just before the deadline that the camera took: done, not given up */
+    assert(qol_race_on(&r, 1, FOUR_K, W) == QOL_RACE_SAVED && qol_race_off(&r, 0, RACE, P) == 1);
+    assert(qol_race_step(&r, 100, 1, 0, 0, RACE, W) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, QOL_RACE_GIVEUP_MS - 1000, 1, 0, 1, RACE, W) == QOL_RACE_POST);
+    assert(qol_race_step(&r, QOL_RACE_GIVEUP_MS, 1, 0, 1, FOUR_K, W) == QOL_RACE_DONE && r.state == QOL_RACE_IDLE);
+    assert(qol_race_on(&r, 1, FOUR_K, W) == QOL_RACE_SAVED && qol_race_off(&r, 0, RACE, P) == 1);
+    assert(qol_race_step(&r, QOL_RACE_GIVEUP_MS - 1, 1, 1, 1, RACE, W) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, QOL_RACE_GIVEUP_MS, 1, 1, 1, RACE, W) == QOL_RACE_GAVE_UP);   /* never reported off */
+    assert(qol_race_off(&r, 0, RACE, P) == 1);     /* race mode is still on: a second switch off has the format */
+    assert(qol_race_step(&r, 0, 1, 0, 1, RACE, W) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, QOL_RACE_SETTLE_MS, 1, 0, 1, RACE, W) == QOL_RACE_POST);
+    assert(qol_race_step(&r, QOL_RACE_SETTLE_MS + QOL_RACE_VERIFY_MS, 1, 0, 1, FOUR_K, W) == QOL_RACE_DONE);
+
+    /* Race mode's format with another FOV is still race mode's */
+    assert(qol_race_on(&r, 1, FOUR_K, W) == QOL_RACE_SAVED && qol_race_off(&r, 0, RACE, P) == 1);
+    assert(qol_race_step(&r, 0, 1, 0, 1, RACE, W) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, QOL_RACE_SETTLE_MS, 1, 0, 1, (qol_fmt){ RACE.res, RACE.fps, 2 }, W) == QOL_RACE_POST);
+    /* Turned off before the camera took race mode's format, which it reports only later */
+    assert(qol_race_on(&r, 1, FOUR_K, W) == QOL_RACE_SAVED && qol_race_off(&r, 0, FOUR_K, P) == 1);
+    assert(qol_race_step(&r, 0, 1, 0, 1, FOUR_K, W) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, QOL_RACE_SETTLE_MS, 1, 0, 1, FOUR_K, W) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, QOL_RACE_SETTLE_MS + 500, 1, 0, 1, RACE, W) == QOL_RACE_POST);
+    assert(qol_race_step(&r, QOL_RACE_SETTLE_MS + 500 + QOL_RACE_VERIFY_MS, 1, 0, 1, FOUR_K, W) == QOL_RACE_DONE);
+    /* ... or never does: done without a post once it would have */
+    assert(qol_race_on(&r, 1, FOUR_K, W) == QOL_RACE_SAVED && qol_race_off(&r, 0, FOUR_K, P) == 1);
+    assert(qol_race_step(&r, 0, 1, 0, 1, FOUR_K, W) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, QOL_RACE_SETTLE_MS + QOL_RACE_VERIFY_MS - 1, 1, 0, 1, FOUR_K, W) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, QOL_RACE_SETTLE_MS + QOL_RACE_VERIFY_MS, 1, 0, 1, FOUR_K, W) == QOL_RACE_DONE &&
+           r.posts == 0 && !r.have_saved);
+
+    /* A format the user (or DJI) chose meanwhile is left as it is: before a post, once race mode's could
+     * have come */
+    assert(qol_race_on(&r, 1, FOUR_K, W) == QOL_RACE_SAVED && qol_race_off(&r, 0, RACE, P) == 1);
+    assert(qol_race_step(&r, 0, 1, 0, 1, RACE, W) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, QOL_RACE_SETTLE_MS, 1, 0, 1, OTHER, W) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, QOL_RACE_SETTLE_MS + QOL_RACE_VERIFY_MS, 1, 0, 1, OTHER, W) == QOL_RACE_LEFT && r.posts == 0);
+    assert(qol_race_on(&r, 1, FOUR_K, W) == QOL_RACE_SAVED && qol_race_off(&r, 0, RACE, P) == 1);
+    assert(qol_race_step(&r, 0, 1, 0, 1, RACE, W) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, QOL_RACE_SETTLE_MS, 1, 0, 1, RACE, W) == QOL_RACE_POST);
+    assert(qol_race_step(&r, QOL_RACE_SETTLE_MS + QOL_RACE_VERIFY_MS, 1, 0, 1, OTHER, W) == QOL_RACE_LEFT);
+
+    /* Already in the remembered format (it was race mode's own): nothing posted */
+    assert(qol_race_on(&r, 1, RACE, W) == QOL_RACE_SAVED && qol_race_off(&r, 0, RACE, P) == 1);
+    assert(qol_race_step(&r, 0, 1, 0, 1, RACE, W) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, QOL_RACE_SETTLE_MS, 1, 0, 1, RACE, W) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, QOL_RACE_SETTLE_MS + QOL_RACE_VERIFY_MS, 1, 0, 1, RACE, W) == QOL_RACE_DONE && r.posts == 0);
+
+    /* The setting turned Off while armed: cancelled */
+    assert(qol_race_on(&r, 1, FOUR_K, W) == QOL_RACE_SAVED && qol_race_off(&r, 0, RACE, P) == 1);
+    assert(qol_race_step(&r, 0, 0, 0, 1, RACE, W) == QOL_RACE_CANCEL && r.state == QOL_RACE_IDLE && !r.have_saved);
+    /* ... while race mode is still on: the format stays for the next switch off */
+    assert(qol_race_on(&r, 1, FOUR_K, W) == QOL_RACE_SAVED && qol_race_off(&r, 0, RACE, P) == 1);
+    assert(qol_race_step(&r, 0, 0, 1, 1, RACE, W) == QOL_RACE_CANCEL && r.have_saved);
+    assert(qol_race_off(&r, 0, RACE, P) == 1);
+    assert(qol_race_step(&r, 0, 0, 0, 1, RACE, W) == QOL_RACE_CANCEL);
+
+    /* On again before the restore: keeps the format from before race mode, not race mode's own */
+    assert(qol_race_on(&r, 1, FOUR_K, W) == QOL_RACE_SAVED && qol_race_off(&r, 0, RACE, P) == 1);
+    assert(qol_race_on(&r, 1, RACE, W) == QOL_RACE_KEPT && qol_fmt_eq(r.saved, FOUR_K) && r.state == QOL_RACE_IDLE);
+    assert(qol_race_off(&r, 5000, RACE, P) == 1);
+    assert(qol_race_step(&r, 5000, 1, 0, 1, RACE, W) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, 5000 + QOL_RACE_SETTLE_MS, 1, 0, 1, RACE, W) == QOL_RACE_POST);
+
+    /* On again after another format was chosen: that one is remembered */
+    assert(qol_race_on(&r, 1, OTHER, W) == QOL_RACE_SAVED && qol_fmt_eq(r.saved, OTHER));
+
+    /* Reported on again while settling (the radio took it back): waits for off again */
+    assert(qol_race_on(&r, 1, FOUR_K, W) == QOL_RACE_SAVED);
+    assert(qol_race_off(&r, 0, RACE, P) == 1);
+    assert(qol_race_step(&r, 0, 1, 0, 1, RACE, W) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, 1000, 1, 1, 1, RACE, W) == QOL_RACE_NONE && r.state == QOL_RACE_WAIT_OFF);
+    assert(qol_race_step(&r, 1250, 1, 0, 1, RACE, W) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, 1250 + QOL_RACE_SETTLE_MS - 1, 1, 0, 1, RACE, W) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, 1250 + QOL_RACE_SETTLE_MS, 1, 0, 1, RACE, W) == QOL_RACE_POST);
+}
+
+static void test_race_4k60(void)
+{
+    const qol_fmt FOUR_K = { 16, 6, 1 }, RACE = { QOL_RACE_RES, QOL_RACE_FPS, 1 }, OTHER = { 45, 7, 1 };
+    const qol_fmt K60 = { QOL_RACE_4K_RES, QOL_RACE_4K_FPS, 1 };
+    const unsigned K = QOL_RACE_4K60;
+    const int W = QOL_RACE_4K_FOV;
+    qol_race r = { 0 };
+
+    /* Race mode on since boot, nothing remembered: 4K 4:3 60fps with race mode's FOV all the same */
+    assert(qol_race_off(&r, 0, RACE, QOL_RACE_PREVIOUS) == 0);
+    assert(qol_race_off(&r, 0, RACE, K) == 1 && qol_fmt_eq(r.target, K60));
+    assert(qol_race_step(&r, 0, 1, 0, 1, RACE, W) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, QOL_RACE_SETTLE_MS, 1, 0, 1, RACE, W) == QOL_RACE_POST && r.posts == 1);
+    assert(qol_race_step(&r, QOL_RACE_SETTLE_MS + QOL_RACE_VERIFY_MS, 1, 0, 1, K60, W) == QOL_RACE_DONE);
+    assert(qol_race_off(&r, 0, (qol_fmt){ RACE.res, RACE.fps, 2 }, K) == 1 && r.target.fov == 2);
+
+    /* Turned on here: 4K60 all the same, not the format from before */
+    r = (qol_race){ 0 };
+    assert(qol_race_on(&r, 1, FOUR_K, W) == QOL_RACE_SAVED && qol_race_off(&r, 0, RACE, K) == 1);
+    assert(qol_fmt_eq(r.target, K60) && qol_fmt_eq(r.saved, FOUR_K));
+    assert(qol_race_step(&r, 0, 1, 0, 1, RACE, W) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, QOL_RACE_SETTLE_MS, 1, 0, 1, RACE, W) == QOL_RACE_POST);
+    assert(qol_race_step(&r, QOL_RACE_SETTLE_MS + QOL_RACE_VERIFY_MS, 1, 0, 1, K60, W) == QOL_RACE_DONE && !r.have_saved);
+
+    /* Turned off before the camera took race mode's format: posted once it has */
+    assert(qol_race_on(&r, 1, FOUR_K, W) == QOL_RACE_SAVED && qol_race_off(&r, 0, FOUR_K, K) == 1);
+    assert(qol_race_step(&r, 0, 1, 0, 1, FOUR_K, W) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, QOL_RACE_SETTLE_MS, 1, 0, 1, FOUR_K, W) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, QOL_RACE_SETTLE_MS + 500, 1, 0, 1, RACE, W) == QOL_RACE_POST);
+    assert(qol_race_step(&r, QOL_RACE_SETTLE_MS + 500 + QOL_RACE_VERIFY_MS, 1, 0, 1, K60, W) == QOL_RACE_DONE);
+    /* ... and never does: the format from before stays, nothing posted */
+    assert(qol_race_on(&r, 1, FOUR_K, W) == QOL_RACE_SAVED && qol_race_off(&r, 0, FOUR_K, K) == 1);
+    assert(qol_race_step(&r, 0, 1, 0, 1, FOUR_K, W) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, QOL_RACE_SETTLE_MS + QOL_RACE_VERIFY_MS - 1, 1, 0, 1, FOUR_K, W) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, QOL_RACE_SETTLE_MS + QOL_RACE_VERIFY_MS, 1, 0, 1, FOUR_K, W) == QOL_RACE_LEFT &&
+           r.posts == 0);
+    /* Nothing remembered and not race mode's format: nothing posted over it */
+    r = (qol_race){ 0 };
+    assert(qol_race_off(&r, 0, OTHER, K) == 1);
+    assert(qol_race_step(&r, 0, 1, 0, 1, OTHER, W) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, QOL_RACE_SETTLE_MS + QOL_RACE_VERIFY_MS, 1, 0, 1, OTHER, W) == QOL_RACE_LEFT && r.posts == 0);
+
+    /* The camera does not take it (an aircraft without 4K 4:3 60fps): two posts, then given up */
+    assert(qol_race_off(&r, 0, RACE, K) == 1);
+    assert(qol_race_step(&r, 0, 1, 0, 1, RACE, W) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, QOL_RACE_SETTLE_MS, 1, 0, 1, RACE, W) == QOL_RACE_POST);
+    assert(qol_race_step(&r, QOL_RACE_SETTLE_MS + QOL_RACE_VERIFY_MS, 1, 0, 1, RACE, W) == QOL_RACE_POST && r.posts == 2);
+    assert(qol_race_step(&r, QOL_RACE_SETTLE_MS + 3 * QOL_RACE_VERIFY_MS - 1, 1, 0, 1, RACE, W) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, QOL_RACE_SETTLE_MS + 3 * QOL_RACE_VERIFY_MS, 1, 0, 1, RACE, W) == QOL_RACE_GAVE_UP);
+
+    /* The FOV: Wide once the format is there and the camera has another with it */
+    const int S = QOL_RACE_SETTLE_MS, V = QOL_RACE_VERIFY_MS, UW = 1, N = 3;
+    r = (qol_race){ 0 };
+    assert(qol_race_off(&r, 0, RACE, K) == 1 && r.fov == W && r.fov_base == -1);
+    assert(qol_race_step(&r, 0, 1, 0, 1, RACE, N) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, S, 1, 0, 1, RACE, N) == QOL_RACE_POST);
+    /* race mode left Normal, the camera went to Ultra Wide with the format: that one is the base */
+    assert(qol_race_step(&r, S + V, 1, 0, 1, K60, UW) == QOL_RACE_POST_FOV && r.fov_posts == 1 && r.posts == 1 &&
+           r.fov_base == UW);
+    assert(qol_race_step(&r, S + 2 * V - 1, 1, 0, 1, K60, UW) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, S + 2 * V, 1, 0, 1, K60, W) == QOL_RACE_DONE && r.state == QOL_RACE_IDLE);
+    /* ... with two tries of its own, then given up: the format stays */
+    assert(qol_race_off(&r, 0, RACE, K) == 1);
+    assert(qol_race_step(&r, 0, 1, 0, 1, RACE, UW) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, S, 1, 0, 1, RACE, UW) == QOL_RACE_POST);
+    assert(qol_race_step(&r, S + V, 1, 0, 1, K60, UW) == QOL_RACE_POST_FOV);
+    assert(qol_race_step(&r, S + 2 * V, 1, 0, 1, K60, UW) == QOL_RACE_POST_FOV && r.fov_posts == 2);
+    assert(qol_race_step(&r, S + 4 * V - 1, 1, 0, 1, K60, UW) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, S + 4 * V, 1, 0, 1, K60, UW) == QOL_RACE_GAVE_UP);
+    /* ... waits while armed or recording, as the format does */
+    assert(qol_race_off(&r, 0, RACE, K) == 1);
+    assert(qol_race_step(&r, 0, 1, 0, 1, RACE, UW) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, S, 1, 0, 1, RACE, UW) == QOL_RACE_POST);
+    assert(qol_race_step(&r, S + V, 1, 0, 0, K60, UW) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, S + V + 5000, 1, 0, 1, K60, UW) == QOL_RACE_POST_FOV);
+    /* ... not over another FOV chosen after that: while waiting, or after a post */
+    assert(qol_race_off(&r, 0, RACE, K) == 1);
+    assert(qol_race_step(&r, 0, 1, 0, 1, RACE, UW) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, S, 1, 0, 1, RACE, UW) == QOL_RACE_POST);
+    assert(qol_race_step(&r, S + V, 1, 0, 0, K60, UW) == QOL_RACE_NONE && r.fov_base == UW);
+    assert(qol_race_step(&r, S + V + 250, 1, 0, 1, K60, N) == QOL_RACE_DONE && r.fov_posts == 0);
+    assert(qol_race_off(&r, 0, RACE, K) == 1);
+    assert(qol_race_step(&r, 0, 1, 0, 1, RACE, UW) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, S, 1, 0, 1, RACE, UW) == QOL_RACE_POST);
+    assert(qol_race_step(&r, S + V, 1, 0, 1, K60, UW) == QOL_RACE_POST_FOV);
+    assert(qol_race_step(&r, S + 2 * V, 1, 0, 1, K60, N) == QOL_RACE_DONE && r.fov_posts == 1);
+    /* ... nor when it is Wide already (race mode's own) or cannot be read */
+    assert(qol_race_off(&r, 0, RACE, K) == 1);
+    assert(qol_race_step(&r, 0, 1, 0, 1, RACE, W) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, S, 1, 0, 1, RACE, W) == QOL_RACE_POST);
+    assert(qol_race_step(&r, S + V, 1, 0, 1, K60, W) == QOL_RACE_DONE && r.fov_posts == 0);
+    assert(qol_race_off(&r, 0, RACE, K) == 1);
+    assert(qol_race_step(&r, 0, 1, 0, 1, RACE, -1) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, S, 1, 0, 1, RACE, -1) == QOL_RACE_POST);
+    assert(qol_race_step(&r, S + V, 1, 0, 1, K60, -1) == QOL_RACE_DONE);
+    /* Turned off at once, the format still the one from before (4K60 already), the FOV not Wide: the
+     * FOV only once race mode's format could have come */
+    r = (qol_race){ 0 };
+    assert(qol_race_on(&r, 1, K60, W) == QOL_RACE_SAVED && qol_race_off(&r, 0, K60, K) == 1);
+    assert(qol_race_step(&r, 0, 1, 0, 1, K60, UW) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, S, 1, 0, 1, K60, UW) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, S + V, 1, 0, 1, K60, UW) == QOL_RACE_POST_FOV && r.posts == 0);
+    /* The deadline with the FOV not set: given up */
+    assert(qol_race_off(&r, 0, RACE, K) == 1);
+    assert(qol_race_step(&r, 100, 1, 0, 0, K60, UW) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, QOL_RACE_GIVEUP_MS, 1, 0, 0, K60, UW) == QOL_RACE_GAVE_UP);
+
+    /* Previous: the FOV from turning race mode on comes back too, after the format */
+    r = (qol_race){ 0 };
+    assert(qol_race_on(&r, 1, FOUR_K, UW) == QOL_RACE_SAVED && r.saved_fov == UW);
+    assert(qol_race_off(&r, 0, RACE, QOL_RACE_PREVIOUS) == 1 && r.fov == UW);
+    assert(qol_race_step(&r, 0, 1, 0, 1, RACE, W) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, S, 1, 0, 1, RACE, W) == QOL_RACE_POST);
+    assert(qol_race_step(&r, S + V, 1, 0, 1, FOUR_K, W) == QOL_RACE_POST_FOV);
+    assert(qol_race_step(&r, S + 2 * V, 1, 0, 1, FOUR_K, UW) == QOL_RACE_DONE);
+    /* ... only the format when the FOV is there already */
+    assert(qol_race_on(&r, 1, FOUR_K, W) == QOL_RACE_SAVED && qol_race_off(&r, 0, RACE, QOL_RACE_PREVIOUS) == 1);
+    assert(qol_race_step(&r, 0, 1, 0, 1, RACE, W) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, S, 1, 0, 1, RACE, W) == QOL_RACE_POST);
+    assert(qol_race_step(&r, S + V, 1, 0, 1, FOUR_K, W) == QOL_RACE_DONE && r.fov_posts == 0);
+    /* ... or when it was not known */
+    assert(qol_race_on(&r, 1, FOUR_K, -1) == QOL_RACE_SAVED && qol_race_off(&r, 0, RACE, QOL_RACE_PREVIOUS) == 1);
+    assert(r.fov == 0);
+    assert(qol_race_step(&r, 0, 1, 0, 1, RACE, W) == QOL_RACE_NONE);
+    assert(qol_race_step(&r, S, 1, 0, 1, RACE, W) == QOL_RACE_POST);
+    assert(qol_race_step(&r, S + V, 1, 0, 1, FOUR_K, UW) == QOL_RACE_DONE);
+    /* ... and on again before the restore keeps it, with the format */
+    assert(qol_race_on(&r, 1, FOUR_K, UW) == QOL_RACE_SAVED && qol_race_off(&r, 0, RACE, QOL_RACE_PREVIOUS) == 1);
+    assert(qol_race_on(&r, 1, RACE, W) == QOL_RACE_KEPT && r.saved_fov == UW);
+    assert(qol_race_off(&r, 0, RACE, QOL_RACE_PREVIOUS) == 1 && r.fov == UW);
+}
+
+static void test_race_notes(void)
+{
+    char s[32];
+    assert(qol_fmt_name((qol_fmt){ QOL_RACE_4K_RES, QOL_RACE_4K_FPS, 0 }, s, sizeof s) == 12 &&
+           strcmp(s, "4K 4:3 60fps") == 0);
+    qol_fmt_name((qol_fmt){ QOL_RACE_RES, QOL_RACE_FPS, 0 }, s, sizeof s);
+    assert(strcmp(s, "1080p 4:3 100fps") == 0);
+    qol_fmt_name((qol_fmt){ 10, 16, 0 }, s, sizeof s);          /* 59.94fps: named as DJI does */
+    assert(strcmp(s, "1080p 16:9 60fps") == 0);
+    qol_fmt_name((qol_fmt){ 16, 7, 0 }, s, sizeof s);
+    assert(strcmp(s, "4K 16:9 120fps") == 0);
+    qol_fmt_name((qol_fmt){ 95, 3, 0 }, s, sizeof s);
+    assert(strcmp(s, "2.7K 4:3 30fps") == 0);
+    qol_fmt_name((qol_fmt){ 45, 18, 0 }, s, sizeof s);          /* a frame rate without a name */
+    assert(strcmp(s, "2.7K 16:9") == 0);
+    qol_fmt_name((qol_fmt){ 45, -1, 0 }, s, sizeof s);
+    assert(strcmp(s, "2.7K 16:9") == 0);
+    qol_fmt_name((qol_fmt){ 111, 6, 0 }, s, sizeof s);          /* a resolution without one */
+    assert(strcmp(s, "111/6") == 0);
+    char small[5];
+    assert(qol_fmt_name((qol_fmt){ QOL_RACE_4K_RES, QOL_RACE_4K_FPS, 0 }, small, sizeof small) == 4 &&
+           strcmp(small, "4K 4") == 0);
+    assert(qol_fmt_name((qol_fmt){ 0 }, NULL, 0) == 0);
+
+    assert(strcmp(qol_fov_part(1), "super_wide") == 0 && strcmp(qol_fov_part(2), "wide") == 0);
+    assert(strcmp(qol_fov_part(3), "standard") == 0 && strcmp(qol_fov_part(6), "normal_wide") == 0);
+    assert(!qol_fov_part(0) && !qol_fov_part(4) && !qol_fov_part(5));
+    assert(!qol_fov_part(QOL_FOV_N) && !qol_fov_part(-1));
+
+    int was = 0;
+    assert(qol_arm_edge(&was, 0) == 0 && qol_arm_edge(&was, 1) == 1);
+    assert(qol_arm_edge(&was, 1) == 0 && qol_arm_edge(&was, 0) == 0 && qol_arm_edge(&was, 1) == 1);
+}
+
 int main(int argc, char **argv)
 {
     if (argc > 1 && strcmp(argv[1], "--keys") == 0) {
@@ -180,6 +486,9 @@ int main(int argc, char **argv)
     test_osd_classes();
     test_armed_tap_gate();
     test_reverse_joystick();
+    test_race_exit();
+    test_race_4k60();
+    test_race_notes();
     printf("qol_rules: ok\n");
     return 0;
 }

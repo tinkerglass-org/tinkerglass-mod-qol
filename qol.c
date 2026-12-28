@@ -22,6 +22,11 @@
  *     directions are swapped in that write, so the stock UI, the console and other mods all get them reversed.
  *   - Keep goggles awake: holds MxPowerManagementIdleManager busy while enabled and
  *     releases it cleanly when disabled (matching the analog mod's stock_ui.c).
+ *   - After race mode: remembers the recording format and FOV when O4 race mode is turned on (wraps
+ *     DeviceVTSettings_OnSetRacingMode) and, with race_mode_exit = Previous, posts them again once
+ *     the goggles report race mode off, as the stock resolution and FOV menus do (rules.h); with 4K60,
+ *     4K 4:3 at 60fps and then the Wide FOV. With either, DJI's toast also
+ *     shows the format when the aircraft arms, and says so when the format could not be set.
  *
  * Every subsystem resolves its symbols independently and degrades gracefully if any
  * symbol is absent. Every exported wrapper checks active() so child processes that
@@ -134,6 +139,27 @@ static struct {
     int (*has_reason)(void *);
     void (*become_busy)(void *);
     void (*leave_busy)(void *);
+    /* after race mode: race mode, the recording format, what blocks a new one */
+    void *vt, *vt_class, *format, *format_class;
+    void *rec, *rec_class, *liveview, *liveview_class, *capture, *capture_class;
+    int (*racing)(void *);
+    int (*key_mode)(void *);
+    int (*res)(void *);
+    int (*fps)(void *);
+    int (*fmt_fov)(void *);
+    int (*rec_status)(void *);
+    int (*goggles_rec)(void *);
+    int (*pilot_linked)(void *);
+    void (*post)(void *, int, int, int);
+    /* the FOV, as the stock FOV menu reads and sets it */
+    void *fov_obj, *fov_class;
+    int (*fov_status)(void *);
+    void (*fov_set)(void *, int);
+    /* its notes: DJI's toast with a notification of our own, and DJI's names of the FOVs */
+    void *(*new_str)(const char *);
+    void *(*concat)(void *, void *);
+    void *(*variant)(const void *);
+    const void *fov_name[QOL_FOV_N];
     int ready;
 } U;
 
@@ -180,10 +206,28 @@ EXPORT void DuNotificationViewCapsule_UpdateCaption(void *self, void *note)
     if (real) real(self, note);
 }
 
+/* Our own note in DJI's toast (UI thread): its text, the FOV named at its end (-1: none), until when */
+static struct { char text[96]; int fov; int64_t until; } g_note;
+
+/* Its caption, made at each use: the UI's strings belong to its garbage collector */
+static void *note_caption(void)
+{
+    void *s = U.new_str(g_note.text);
+    void *fov = s && g_note.fov >= 0 ? U.variant(U.fov_name[g_note.fov]) : NULL;
+    return fov ? U.concat(s, fov) : s;
+}
+
 EXPORT void DuNotificationViewToast_PopUpWithNotification(void *self, void *note)
 {
     REAL(void, "DuNotificationViewToast_PopUpWithNotification", void *, void *);
+    void *ours[0x100 / sizeof(void *)] = { 0 };
     if (active() && note && filter_note(note, "toast")) note = NULL;
+    /* Ours only while DJI has nothing to say, and never once race_mode_exit is Off. Of a notification the
+     * toast reads the caption and two optional extras, none here (as analog's stock_ui.c; G3 fw 01.00.1600
+     * and N3 fw 01.00.0900 alike). */
+    if (active() && !note && g_note.until && (cfg_now() & QOL_RACE_EXIT) && self &&
+        *(void **)self == U.vmt_toast && (ours[NOTE_CAPTION / sizeof(void *)] = note_caption()))
+        note = ours;
     if (real) real(self, note);
 }
 
@@ -360,6 +404,178 @@ static void tick_armed(void *root, int64_t now)
     __atomic_store_n(&g_armed, armed, __ATOMIC_RELAXED);
 }
 
+/* ---- After race mode: the recording format from before it (UI thread) ------
+ * The race mode switch in DJI's menu calls DeviceVTSettings_OnSetRacingMode through its setting's ref
+ * (after its prompt, when turning it on). The setter only sends the request: RacingMode changes when
+ * the goggles' radio reports it (DeviceVTSettings_Update_RacingMode). Race mode at boot or after a
+ * reconnect arrives that way too, never through the setter, so only the user's own switch arms anything here.
+ * Both stock resolution menus set a format with DeviceCameraVideoFormat_Post (fw 01.00.1600). */
+static qol_race g_race;
+
+static void *race_format(qol_fmt *f)
+{
+    void *v = U.auto_obj(U.format, U.format_class);
+    if (v) *f = (qol_fmt){ U.res(v), U.fps(v), U.fmt_fov(v) };
+    return v;
+}
+
+static int race_linked(void)
+{
+    void *s = U.auto_obj(U.status, U.status_class);
+    return s && (U.pilot_linked(s) & 0xff);
+}
+
+/* g_armed reads the motors only while the OSD view is there; here they are read as well */
+static int race_armed(void)
+{
+    if (__atomic_load_n(&g_armed, __ATOMIC_RELAXED)) return 1;
+    void *s = U.motors ? U.auto_obj(U.status, U.status_class) : NULL;
+    return s && (U.motors(s) & 0xff);
+}
+
+/* The FOV the camera reports (DeviceCameraDigitalLens's status), -1 when it cannot be read */
+static int fov_now(void)
+{
+    void *l = U.fov_status ? U.auto_obj(U.fov_obj, U.fov_class) : NULL;
+    return l ? U.fov_status(l) & 0xff : -1;
+}
+
+/* An FOV as an index of U.fov_name, -1 when DJI's name for it cannot be shown */
+static int fov_named(int status)
+{
+    return U.variant && U.concat && status >= 0 && status < QOL_FOV_N && U.fov_name[status] ? status : -1;
+}
+
+EXPORT void DeviceVTSettings_OnSetRacingMode(void *self, unsigned char on)
+{
+    REAL(void, "DeviceVTSettings_OnSetRacingMode", void *, unsigned char);
+    qol_fmt f;
+    if (active() && self && U.post && race_format(&f)) {
+        const int was = U.racing(self) & 0xff;
+        const unsigned mode = cfg_now() & QOL_RACE_EXIT;
+        const int fov = U.fov_set ? fov_now() : -1;
+        if (on && !was) {
+            const int r = qol_race_on(&g_race, race_linked(), f, fov);
+            const qol_fmt s = g_race.saved;
+            if (r == QOL_RACE_FORGOT) TG_LOG(H, TG_INFO, "race mode on: aircraft not linked, no format to go back to");
+            else TG_LOG(H, TG_INFO, "race mode on: %s format %d/%d/%d, FOV %d", r == QOL_RACE_KEPT ? "kept" : "remembered",
+                        s.res, s.fps, s.fov, g_race.saved_fov);
+        } else if (!on && was && mode) {
+            char then[16] = "";
+            if (qol_race_off(&g_race, mono_ms(), f, mode)) {
+                if (g_race.fov) snprintf(then, sizeof then, ", FOV %d", g_race.fov);
+                TG_LOG(H, TG_INFO, "race mode off: format is %d/%d/%d, FOV %d; %d/%d/%d%s once the radio reports it off",
+                       f.res, f.fps, f.fov, fov, g_race.target.res, g_race.target.fps, g_race.target.fov, then);
+            } else
+                TG_LOG(H, TG_INFO, "race mode off: no format remembered (not turned on since the goggles started, "
+                       "or the aircraft was not linked then)");
+        }
+    }
+    if (real) real(self, on);
+}
+
+static void toast_again(void *root)
+{
+    void *t = root && U.vmt_notes ? child_vmt(child_vmt(root, U.vmt_notes), U.vmt_toast) : NULL;
+    if (t && U.toast_event) U.toast_event(t, t);
+}
+
+/* Shows text in DJI's toast for ms, with DJI's name of the FOV at its end (-1: none); ends at tick_note */
+static void note_show(void *root, int64_t now, int ms, int fov, const char *text)
+{
+    if (!U.new_str) return;
+    snprintf(g_note.text, sizeof g_note.text, "%s", text);
+    g_note.fov = fov;
+    g_note.until = now + ms;
+    toast_again(root);
+}
+
+/* Ends our note when its time is up, or at once when race_mode_exit is turned Off */
+static void tick_note(void *root, int64_t now, unsigned cfg)
+{
+    if (!g_note.until || (now < g_note.until && (cfg & QOL_RACE_EXIT))) return;
+    g_note.until = 0;
+    toast_again(root);
+}
+
+/* With race_mode_exit on: the format and the FOV, each time the aircraft arms */
+static void race_armed_note(void *root, int64_t now, unsigned mode)
+{
+    static int was;
+    void *s = U.auto_obj(U.status, U.status_class);
+    qol_fmt f;
+    if (!qol_arm_edge(&was, s && (U.pilot_linked(s) & 0xff) && (U.motors(s) & 0xff)) || !mode || !U.new_str ||
+        !race_format(&f))
+        return;
+    char name[32], text[64];
+    const int status = fov_now(), fov = fov_named(status);
+    qol_fmt_name(f, name, sizeof name);
+    snprintf(text, sizeof text, "Video format: %s%s", name, fov >= 0 ? ", " : "");
+    note_show(root, now, QOL_RACE_ARMED_MS, fov, text);
+    TG_LOG(H, TG_INFO, "armed: format %d/%d/%d (%s), FOV %d", f.res, f.fps, f.fov, name, status);
+}
+
+static void tick_race(void *root, int64_t now, unsigned cfg)
+{
+    static int was_ready = -1;      /* for the log: what allowed or blocked a post last, in this restore */
+    if (!U.post) return;
+    const unsigned mode = cfg & QOL_RACE_EXIT;
+    race_armed_note(root, now, mode);
+    if (g_race.state == QOL_RACE_IDLE) { was_ready = -1; return; }
+    qol_fmt f;
+    void *vt = U.auto_obj(U.vt, U.vt_class), *format = race_format(&f);
+    void *rec = U.auto_obj(U.rec, U.rec_class), *lv = U.auto_obj(U.liveview, U.liveview_class);
+    void *cap = U.auto_obj(U.capture, U.capture_class);
+    if (!vt || !format || !rec || !lv || !cap) return;
+    const int linked = race_linked(), racing = !linked || (U.racing(vt) & 0xff), armed = race_armed();
+    const int key = U.key_mode(cap), rec_status = U.rec_status(rec), goggles_rec = U.goggles_rec(lv);
+    const int ready = qol_race_can_post(linked, armed, key, rec_status, goggles_rec);
+    const int fov = U.fov_set ? fov_now() : -1;
+    if (ready != was_ready) {
+        TG_LOG(H, TG_INFO, "race mode off: %s (linked %d, armed %d, key mode %d, record %d, goggles record %d, "
+               "FOV %d)", ready ? "may post" : "waiting", linked, armed, key, rec_status, goggles_rec, fov);
+        was_ready = ready;
+    }
+    const qol_fmt s = g_race.target;
+    char name[32], text[96];
+    void *l;
+    switch (qol_race_step(&g_race, now, mode != 0u, racing, ready, f, fov)) {
+    case QOL_RACE_POST:
+        TG_LOG(H, TG_INFO, "race mode off: posting format %d/%d/%d (try %d)", s.res, s.fps, s.fov, g_race.posts);
+        U.post(format, s.res, s.fps, s.fov);
+        break;
+    case QOL_RACE_POST_FOV:
+        TG_LOG(H, TG_INFO, "race mode off: setting FOV %d, it is %d (try %d)", g_race.fov, fov, g_race.fov_posts);
+        if ((l = U.auto_obj(U.fov_obj, U.fov_class))) U.fov_set(l, g_race.fov);
+        break;
+    case QOL_RACE_DONE:
+        TG_LOG(H, TG_INFO, "race mode off: format %d/%d/%d %s, FOV %d", s.res, s.fps, s.fov,
+               g_race.posts ? "set" : "already there", fov);
+        break;
+    case QOL_RACE_LEFT:
+        TG_LOG(H, TG_INFO, "race mode off: format changed to %d/%d/%d meanwhile, left as it is", f.res, f.fps, f.fov);
+        break;
+    case QOL_RACE_GAVE_UP:
+        if (qol_fmt_eq(f, s)) {         /* the format is there, the FOV is not */
+            TG_LOG(H, TG_WARN, "race mode off: gave up on the FOV after %d post(s), FOV is %d", g_race.fov_posts,
+                   fov);
+            const int named = fov_named(fov);
+            note_show(root, now, QOL_RACE_FAILED_MS, named,
+                      named >= 0 ? "FOV not changed after race mode: still " : "FOV not changed after race mode");
+            break;
+        }
+        TG_LOG(H, TG_WARN, "race mode off: gave up after %d post(s), format is %d/%d/%d", g_race.posts,
+               f.res, f.fps, f.fov);
+        qol_fmt_name(f, name, sizeof name);
+        snprintf(text, sizeof text, "Video format not changed after race mode: still %s", name);
+        note_show(root, now, QOL_RACE_FAILED_MS, -1, text);
+        break;
+    case QOL_RACE_CANCEL:
+        TG_LOG(H, TG_INFO, "race mode off: race_mode_exit is Off now, format left as it is");
+        break;
+    }
+}
+
 static void refresh_notifications(void *root)
 {
     if (!root || !U.vmt_notes) return;
@@ -381,6 +597,8 @@ static void ui_tick(void *root, int force)
 
     const unsigned cfg = cfg_now();
     tick_armed(root, now);
+    tick_note(root, now, cfg);
+    tick_race(root, now, cfg);
     tick_stay_awake((cfg & QOL_STAY_AWAKE) != 0u);
 
     const unsigned osd_mask = QOL_OSD_GOGGLES_BAT | QOL_OSD_SD | QOL_OSD_REC |
@@ -514,18 +732,19 @@ EXPORT ssize_t __write_chk(int fd, const void *buf, size_t count, size_t buf_siz
 
 /* ---- Config & Lifecycle --------------------------------------------------- */
 
-/* One config-file revision for all keys; `fallback` is kept if it cannot be read. */
+/* One config-file revision for all keys (the bools, then race_mode_exit); `fallback` is kept if it
+ * cannot be read. */
 static unsigned read_cfg(unsigned fallback)
 {
-    const char *keys[QOL_NCFG];
-    char vals[QOL_NCFG][16];
-    char *out[QOL_NCFG];
-    for (int i = 0; i < QOL_NCFG; i++) {
-        keys[i] = QOL_CFG_SPECS[i].key;
+    const char *keys[QOL_NCFG + 1];
+    char vals[QOL_NCFG + 1][16];
+    char *out[QOL_NCFG + 1];
+    for (int i = 0; i <= QOL_NCFG; i++) {
+        keys[i] = i < QOL_NCFG ? QOL_CFG_SPECS[i].key : QOL_RACE_EXIT_KEY;
         out[i] = vals[i];
     }
-    if (H->cfg_get_many(NULL, QOL_NCFG, keys, out, sizeof vals[0]) < 0) return fallback;
-    unsigned mask = 0u;
+    if (H->cfg_get_many(NULL, QOL_NCFG + 1, keys, out, sizeof vals[0]) < 0) return fallback;
+    unsigned mask = qol_race_mode(vals[QOL_NCFG]);
     for (int i = 0; i < QOL_NCFG; i++)
         if (vals[i][0] != '0') mask |= QOL_CFG_SPECS[i].bit;
     return mask;
@@ -570,6 +789,52 @@ static void resolve_ui_symbols(void)
     if (U.idle && U.idle_class && U.idle_state && U.has_reason && U.leave_busy)
         *(void **)&U.become_busy = tg_sym("MxPowerManagementIdleManager_onBecomeBusy");
 
+    int race = U.auto_obj && U.motors;      /* without the motors it could post while armed */
+#define S(f, n) (race &= (*(void **)&(f) = tg_sym(n)) != NULL)
+    S(U.vt, "DeviceVTgSettings");
+    S(U.vt_class, "__vmt_DeviceVTSettings");
+    S(U.racing, "DeviceVTSettings_OnGetRacingMode");
+    S(U.format, "DeviceCameragVideoFormat");
+    S(U.format_class, "__vmt_DeviceCameraVideoFormat");
+    S(U.res, "DeviceCameraVideoFormat_OnGetResolution");
+    S(U.fps, "DeviceCameraVideoFormat_OnGetFrameRate");
+    S(U.fmt_fov, "DeviceCameraVideoFormat_OnGetFOV");
+    S(U.rec, "DeviceCameragRecord");
+    S(U.rec_class, "__vmt_DeviceCameraRecord");
+    S(U.rec_status, "DeviceCameraRecord_OnGetStatus");
+    S(U.liveview, "DeviceMiscgLiveview");
+    S(U.liveview_class, "__vmt_DeviceMiscLiveview");
+    S(U.goggles_rec, "DeviceMiscLiveview_OnGetRecordState");
+    S(U.capture, "DeviceCameragCapture");
+    S(U.capture_class, "__vmt_DeviceCameraCapture");
+    S(U.key_mode, "DeviceCameraCapture_OnGetKeyMode");
+    S(U.pilot_linked, "DuOSDCommonStatus_OnGetIsPlayerUavConnectedProp");
+#undef S
+    if (race) *(void **)&U.post = tg_sym("DeviceCameraVideoFormat_Post");
+
+    /* The FOV: the stock FOV menu reads its status and sets it with DeviceCameraDigitalLens_OnSetStatus,
+     * which sends the new one to the camera (as _Post the format) */
+    U.fov_obj   = tg_sym("DeviceCameragDigitalLens");
+    U.fov_class = tg_sym("__vmt_DeviceCameraDigitalLens");
+    if (U.post && U.fov_obj && U.fov_class) {
+        *(void **)&U.fov_status = tg_sym("DeviceCameraDigitalLens_OnGetStatus");
+        if (U.fov_status) *(void **)&U.fov_set = tg_sym("DeviceCameraDigitalLens_OnSetStatus");
+    }
+
+    /* Its notes go through DJI's toast with a notification of our own, as analog's do (the N3's toast,
+     * fw 01.00.0900, reads a notification the same way). U.new_str last, as it turns them on. */
+    if (U.post && U.vmt_notes && U.vmt_toast && U.toast_event) {
+        *(void **)&U.concat  = tg_sym("EwConcatString");
+        *(void **)&U.variant = tg_sym("EwGetVariantOfString");
+        for (int i = 0; i < QOL_FOV_N; i++) {
+            char n[96];
+            if (!qol_fov_part(i)) continue;
+            snprintf(n, sizeof n, "DuStringsfpv_setting_catalogue_camera_lens_specifications_%s_list", qol_fov_part(i));
+            U.fov_name[i] = tg_sym(n);
+        }
+        *(void **)&U.new_str = tg_sym("EwNewStringAnsi");
+    }
+
     U.ready = ok;
     if (!ok) TG_LOG(H, TG_WARN, "libew_gls UI symbols missing; OSD/notification helpers inactive");
 }
@@ -588,8 +853,9 @@ static void *late_init(void *arg)
     g_display = H->service_get(TG_SERVICE_DISPLAY, 2);
     __atomic_store_n(&g_cfg_dirty, 1, __ATOMIC_RELEASE);
     __atomic_store_n(&g_active, 1, __ATOMIC_RELEASE);
-    TG_LOG(H, TG_INFO, "qol active (cfg=0x%x, ui=%d, tap=%d/2, armed_api=%d, idle_api=%d)",
-           cfg_now(), U.ready, g_tap_patched, U.motors != NULL, U.become_busy != NULL);
+    TG_LOG(H, TG_INFO, "qol active (cfg=0x%x, ui=%d, tap=%d/2, armed_api=%d, idle_api=%d, race_api=%d, "
+           "notes_api=%d, fov_api=%d)", cfg_now(), U.ready, g_tap_patched, U.motors != NULL, U.become_busy != NULL,
+           U.post != NULL, U.new_str != NULL, U.fov_set != NULL);
     if (g_display) g_display->ui_post(ui_apply_cb, NULL);
     return NULL;
 }

@@ -5,7 +5,7 @@
   "name": "Quality of Life",
   "version": "0.2.0",
   "summary": "Filter annoying DJI popups, selectively hide stock OSD clutter, block accidental Real View taps while armed, and keep the goggles awake.",
-  "description": "Independent live toggles for common DJI Goggles 3 and N3 annoyances: suppress camera/vision/gimbal calibration notices, advisory airspace/warning-zone banners, SD card nags, low-power banners, and phantom diopter popups; selectively hide individual stock DJI OSD elements so Betaflight Canvas OSD stays clean; block accidental double-tap Real View while armed (still lets you close it); keep the goggles awake without screensaver on the bench; reverse the joystick up/down or left/right; and set FCC mode to on, off or as DJI's marker file says (FCC power exceeds CE limits: use it only where your local radio rules allow it). High-severity alerts and safety warnings (overheating, low battery, compass/IMU/RC calibration, restricted/altitude zones, failsafe, RTH) are never suppressed. Notification filters are off by default; text matching currently targets English and German captions. All settings apply live; FCC mode when the drone reconnects.",
+  "description": "Independent live toggles for common DJI Goggles 3 and N3 annoyances: suppress camera/vision/gimbal calibration notices, advisory airspace/warning-zone banners, SD card nags, low-power banners, and phantom diopter popups; selectively hide individual stock DJI OSD elements so Betaflight Canvas OSD stays clean; block accidental double-tap Real View while armed (still lets you close it); keep the goggles awake without screensaver on the bench; reverse the joystick up/down or left/right; set FCC mode to on, off or as DJI's marker file says (FCC power exceeds CE limits: use it only where your local radio rules allow it); and go back to your recording format and FOV, or to 4K 4:3 60fps with the Wide FOV, after O4 race mode, which leaves 1080p/100fps. High-severity alerts and safety warnings (overheating, low battery, compass/IMU/RC calibration, restricted/altitude zones, failsafe, RTH) are never suppressed. Notification filters are off by default; text matching currently targets English and German captions. All settings apply live; FCC mode when the drone reconnects.",
   "images": [
     "docs/screenshots/settings1.png",
     "docs/screenshots/settings2.png",
@@ -27,7 +27,8 @@
     "blocks double-tap Real View while an O4 aircraft is armed (still allows closing it)",
     "optionally keeps DJI's idle manager awake so the screensaver does not start",
     "optionally swaps up/down and left/right of the goggles' joystick in the key events dji_glasses writes",
-    "answers the stock UI's lookup of the FCC marker file (ham_cfg_support) with the chosen state and leaves the files alone; while FCC is off, turns the \"FCC on\" that the stock UI still remembers into \"off\" in its message to the radio and the drone"
+    "answers the stock UI's lookup of the FCC marker file (ham_cfg_support) with the chosen state and leaves the files alone; while FCC is off, turns the \"FCC on\" that the stock UI still remembers into \"off\" in its message to the radio and the drone",
+    "optionally sets the recording format and FOV from before O4 race mode, or 4K 4:3 60fps with the Wide FOV, when you turn race mode off, the way the stock resolution and FOV menus do; then shows the format in DJI's toast when the aircraft arms, and when it could not be set"
   ],
   "build": {
     "preload": {
@@ -155,6 +156,14 @@
       "options": ["Auto", "Off", "On"],
       "live": true,
       "help": "On: full power and all channels (FCC). Off: the country's own limits (CE). Auto: as the marker file says. It applies when the drone reconnects. FCC transmit power exceeds CE limits: use it only where your local radio rules allow it."
+    },
+    "race_mode_exit": {
+      "type": "enum",
+      "label": "After race mode",
+      "default": "Off",
+      "options": ["Off", "Previous", "4K60"],
+      "live": true,
+      "help": "When you turn O4 race mode off. Off: the recording format stays at 1080p/100fps, as DJI leaves it. Previous: back to the resolution, frame rate and FOV you had before race mode, remembered until the goggles restart. 4K60: 4K 4:3 at 60fps with the Wide FOV, which gyro data needs. Both wait until you are not armed or recording, show the format for 5 s when you arm, and a warning if it could not be set. Applies at once."
     }
   }
 }

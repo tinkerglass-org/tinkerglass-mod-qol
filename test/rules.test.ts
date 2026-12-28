@@ -28,8 +28,8 @@ test("mod.json config keys and defaults match QOL_CFG_SPECS 1:1", () => {
     const [k, v] = l.split("=");
     return [k, v === "1"];
   }));
-  // Settings that hooks outside rules.h read themselves (not bits of the rules' mask), with their types
-  const own: Record<string, string> = { fcc: "enum" };
+  // Settings outside QOL_CFG_SPECS (not bools of the rules' mask), with their types
+  const own: Record<string, string> = { fcc: "enum", race_mode_exit: "enum" };
   assert.deepEqual(Object.keys(manifest.config!).filter((k) => !(k in own)), expectedKeys);
   for (const [k, type] of Object.entries(own)) assert.equal(manifest.config![k]?.type, type, `${k} is a setting of ${type}`);
   for (const [k, f] of Object.entries(manifest.config!).filter(([k]) => !(k in own))) {
@@ -37,6 +37,13 @@ test("mod.json config keys and defaults match QOL_CFG_SPECS 1:1", () => {
     assert.equal(f.live, true);
     assert.equal(f.default, expectedDefs[k], `default mismatch for ${k}`);
   }
+});
+
+test("race_mode_exit: Off by default, Previous and 4K60 are the values qol_race_mode matches", () => {
+  const f = manifest.config!.race_mode_exit;
+  assert.deepEqual(f.options, ["Off", "Previous", "4K60"]);
+  assert.equal(f.default, "Off");
+  assert.equal(f.live, true);
 });
 
 test("rules.h C test suite passes", () => {
