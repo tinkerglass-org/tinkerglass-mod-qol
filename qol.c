@@ -20,6 +20,7 @@
  *     the radio and the drone; the setting "fcc" is read where it is used (a lookup is once a link).
  *   - Reverse joystick: dji_glasses reads the joystick and passes it on as keys through uinput; the two
  *     directions are swapped in that write, so the stock UI, the console and other mods all get them reversed.
+ *   - Defogging (defogger.c): turns DJI's defogging on after the goggles start, or keeps it as it was.
  *   - Keep goggles awake: holds MxPowerManagementIdleManager busy while enabled and
  *     releases it cleanly when disabled (matching the analog mod's stock_ui.c).
  *
@@ -49,6 +50,7 @@
 #include "tg.h"
 #include "tg_sym.h"
 #include "bgsupp.h"
+#include "defogger.h"
 #include "doubletap.h"
 #include "fcc.h"
 #include "rules.h"
@@ -415,6 +417,7 @@ EXPORT int CoreRoot__DoesNeedUpdate(void *root)
         __atomic_store_n(&g_root, root, __ATOMIC_RELAXED);
         const int force = __atomic_exchange_n(&g_cfg_dirty, 0, __ATOMIC_ACQ_REL);
         ui_tick(root, force);
+        defogger_tick(root);
     }
     return real ? real(root) : 0;
 }
@@ -591,12 +594,14 @@ static void *late_init(void *arg)
     TG_LOG(H, TG_INFO, "qol active (cfg=0x%x, ui=%d, tap=%d/2, armed_api=%d, idle_api=%d)",
            cfg_now(), U.ready, g_tap_patched, U.motors != NULL, U.become_busy != NULL);
     if (g_display) g_display->ui_post(ui_apply_cb, NULL);
+    defogger_run(H);
     return NULL;
 }
 
 EXPORT void tg_mod_changed(int what)
 {
     if (!(what & TG_CHANGED_CONFIG) || !H) return;
+    defogger_changed();
     const unsigned next = read_cfg(cfg_now());
     const unsigned prev = __atomic_exchange_n(&g_cfg, next, __ATOMIC_RELAXED);
     if (next == prev) return;

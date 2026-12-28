@@ -17,6 +17,7 @@ All toggles are live under **More → tinkerglass → Mods → Quality of Life**
 | `stay_awake` | off | Prevents DJI's screensaver and auto-sleep while idle (remember to power off the goggles after flying). |
 | `reverse_up_down` | off | Swaps up and down on the goggles' joystick, in every menu. |
 | `reverse_left_right` | off | Swaps left and right on the goggles' joystick, in every menu. |
+| `defogging` | Stock | DJI's defogging (the fan at high speed) when the goggles start: **Always on**, **Last setting** (as you left it) or **Stock** (as DJI does it). It uses DJI's own switch, about five seconds after the UI is up. Turned off by hand it stays off until the next start. |
 | `hide_osd_goggles_bat` | off | Hides DJI's stock goggles battery indicator. |
 | `hide_osd_sd` | off | Hides DJI's stock goggles and air-unit SD card icons without affecting REC indicators. |
 | `hide_osd_rec` | off | Hides DJI's stock REC, capture, and pano indicators (`DuOSDRecStateGroupWithTime`, `DuOSDCaptureIndicator`, `DuOSDPanoIndicator`, `DuOSDScreenRecordIcon`) without hiding the SD card icons. |

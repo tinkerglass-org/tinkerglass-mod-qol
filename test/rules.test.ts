@@ -29,7 +29,7 @@ test("mod.json config keys and defaults match QOL_CFG_SPECS 1:1", () => {
     return [k, v === "1"];
   }));
   // Settings that hooks outside rules.h read themselves (not bits of the rules' mask), with their types
-  const own: Record<string, string> = { fcc: "enum" };
+  const own: Record<string, string> = { fcc: "enum", defogging: "enum" };
   assert.deepEqual(Object.keys(manifest.config!).filter((k) => !(k in own)), expectedKeys);
   for (const [k, type] of Object.entries(own)) assert.equal(manifest.config![k]?.type, type, `${k} is a setting of ${type}`);
   for (const [k, f] of Object.entries(manifest.config!).filter(([k]) => !(k in own))) {
