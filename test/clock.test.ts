@@ -63,14 +63,15 @@ test("OK sets the time shown and a changed zone; BACK sends nothing", () => {
 
 test("with the zone untouched the goggles keep theirs", () => {
   // the fake goggles start in UTC+2 (tinkerglass's fake), the screen shows this host's UTC+1: an hour later or
-  // earlier. The hour wraps without changing the date, so it is stepped away from midnight: UP before noon,
-  // and close to midnight the test waits for it to pass, so the screen can't step across it
-  const toMidnight = 86_400_000 - ((Date.now() + 3600_000) % 86_400_000);
-  if (toMidnight < 30_000) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, toMidnight + 1000);
-  const up = new Date(Date.now() + 3600_000).getUTCHours() < 12;
+  // earlier. The hour wraps without changing the date, so it is stepped away from midnight (UP before noon);
+  // if the screen's midnight passed during the run anyway, the key may have wrapped it: 23 hours the other way
+  const H = 3600_000, day = (ms: number) => Math.floor((ms + H) / 86_400_000);
+  const start = Date.now(), up = new Date(start + H).getUTCHours() < 12;
   const [utc, zone] = run(up ? "UP,OK,BACK" : "DOWN,OK,BACK")!;
+  const end = Date.now(), steps = [up ? H : -H];
+  if (day(start) !== day(end)) steps.push(up ? -23 * H : 23 * H);
   assert.equal(zone, 120);
-  assert.ok(Math.abs(utc * 1000 - (Date.now() + (up ? 1 : -1) * 3600_000)) < 5000, new Date(utc * 1000).toISOString());
+  assert.ok(steps.some((d) => Math.abs(utc * 1000 - (end + d)) < 5000), new Date(utc * 1000).toISOString());
 });
 
 test("a refusal or no answer is no crash, and neither is taken for a set", () => {
