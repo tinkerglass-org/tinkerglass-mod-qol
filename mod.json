@@ -12,14 +12,23 @@
     "docs/screenshots/settings2.png",
     "docs/screenshots/settings3.png"
   ],
-  "authors": [{ "name": "0x796935" }],
+  "authors": [
+    {
+      "name": "0x796935"
+    }
+  ],
   "license": "AGPL-3.0-or-later",
   "links": {
     "source": "https://github.com/tinkerglass-org/tinkerglass-mod-qol",
     "issues": "https://github.com/tinkerglass-org/tinkerglass-mod-qol/issues"
   },
-  "platforms": { "zv902": "1.0.1600", "zv300": "1.0.900" },
-  "requires": { "core.display": "^1.1.0" },
+  "platforms": {
+    "zv902": "1.0.1600",
+    "zv300": "1.0.900"
+  },
+  "requires": {
+    "core.display": "^1.1.0"
+  },
   "maturity": "beta",
   "default": false,
   "capabilities": [
@@ -32,8 +41,13 @@
   ],
   "build": {
     "preload": {
-      "src": ["qol.c", "fcc.c"],
-      "cflags": ["-U_FORTIFY_SOURCE"]
+      "src": [
+        "qol.c",
+        "fcc.c"
+      ],
+      "cflags": [
+        "-U_FORTIFY_SOURCE"
+      ]
     }
   },
   "config": {
@@ -153,7 +167,11 @@
       "type": "enum",
       "label": "FCC mode",
       "default": "Auto",
-      "options": ["Auto", "Off", "On"],
+      "options": [
+        "Auto",
+        "Off",
+        "On"
+      ],
       "live": true,
       "help": "On: full power and all channels (FCC). Off: the country's own limits (CE). Auto: as the marker file says. It applies when the drone reconnects. FCC transmit power exceeds CE limits: use it only where your local radio rules allow it."
     }
