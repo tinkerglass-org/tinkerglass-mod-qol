@@ -63,7 +63,10 @@ test("OK sets the time shown and a changed zone; BACK sends nothing", () => {
 
 test("with the zone untouched the goggles keep theirs", () => {
   // the fake goggles start in UTC+2 (tinkerglass's fake), the screen shows this host's UTC+1: an hour later or
-  // earlier. The hour wraps without changing the date, so it is stepped away from midnight: UP before noon
+  // earlier. The hour wraps without changing the date, so it is stepped away from midnight: UP before noon,
+  // and close to midnight the test waits for it to pass, so the screen can't step across it
+  const toMidnight = 86_400_000 - ((Date.now() + 3600_000) % 86_400_000);
+  if (toMidnight < 30_000) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, toMidnight + 1000);
   const up = new Date(Date.now() + 3600_000).getUTCHours() < 12;
   const [utc, zone] = run(up ? "UP,OK,BACK" : "DOWN,OK,BACK")!;
   assert.equal(zone, 120);
