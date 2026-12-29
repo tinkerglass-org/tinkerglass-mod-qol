@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "../rules.h"
+#include "../src/rules.h"
 
 static void test_utf16(void)
 {

@@ -42,8 +42,8 @@
   "build": {
     "preload": {
       "src": [
-        "qol.c",
-        "fcc.c"
+        "src/mod.c",
+        "src/fcc.c"
       ],
       "cflags": [
         "-U_FORTIFY_SOURCE"
