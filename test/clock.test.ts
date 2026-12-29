@@ -4,7 +4,7 @@
 // Run: from a tinkerglass checkout with this mod in mods-external/qol: tsx --test mods-external/qol/test/clock.test.ts
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildHostHub, fakeClockTool } from "../../../device/runtime/tgd/test/hostbuild.ts";
@@ -43,6 +43,12 @@ function run(keys: string, tool = "ok"): [number, number] | null {
   return [utc, zone];
 }
 
+/** What the last run logged. */
+function logged(): string {
+  const dir = join(TMP, "goggles", "data/tinkerglass/log");
+  return readdirSync(dir).map((f) => readFileSync(join(dir, f), "utf8")).join("");
+}
+
 test("wall.h: dates and steps", () => {
   assert.equal(execFileSync(join(TMP, "wall")).toString().trim(), "wall: ok");
 });
@@ -56,13 +62,19 @@ test("OK sets the time shown and a changed zone; BACK sends nothing", () => {
 });
 
 test("with the zone untouched the goggles keep theirs", () => {
-  // the fake goggles start in UTC+2 (tinkerglass's fake), the screen shows this host's UTC+1: an hour later
-  const [utc, zone] = run("UP,OK,BACK")!;
+  // the fake goggles start in UTC+2 (tinkerglass's fake), the screen shows this host's UTC+1: an hour later or
+  // earlier. The hour wraps without changing the date, so it is stepped away from midnight: UP before noon
+  const up = new Date(Date.now() + 3600_000).getUTCHours() < 12;
+  const [utc, zone] = run(up ? "UP,OK,BACK" : "DOWN,OK,BACK")!;
   assert.equal(zone, 120);
-  assert.ok(Math.abs(utc * 1000 - (Date.now() + 3600_000)) < 5000, new Date(utc * 1000).toISOString());
+  assert.ok(Math.abs(utc * 1000 - (Date.now() + (up ? 1 : -1) * 3600_000)) < 5000, new Date(utc * 1000).toISOString());
 });
 
-test("a refusal or no answer is no crash", () => {
+test("a refusal or no answer is no crash, and neither is taken for a set", () => {
   assert.ok(run("OK,BACK", "refuse"));
+  assert.match(logged(), /not set: the goggles refused the time \(3\)/);
+  assert.doesNotMatch(logged(), /clock set/);
   assert.ok(run("OK,BACK", "silent"));
+  assert.match(logged(), /not set: no confirmation; the time may be set \(4\)/);
+  assert.doesNotMatch(logged(), /clock set/);
 });
