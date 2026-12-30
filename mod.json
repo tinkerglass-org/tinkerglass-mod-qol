@@ -1,9 +1,10 @@
 {
+  "$schema": "https://raw.githubusercontent.com/tinkerglass-org/tinkerglass/refs/heads/main/contract/mod.schema.json",
   "schema": 3,
   "sdk": "^1.10.0",
   "id": "qol",
   "name": "Quality of Life",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "summary": "Filter annoying DJI popups, selectively hide stock OSD clutter, block accidental Real View taps while armed, and keep the goggles awake.",
   "description": "Independent live toggles for common DJI Goggles 3 and N3 annoyances: suppress camera/vision/gimbal calibration notices, advisory airspace/warning-zone banners, SD card nags, low-power banners, and phantom diopter popups; selectively hide individual stock DJI OSD elements so Betaflight Canvas OSD stays clean; block accidental double-tap Real View while armed (still lets you close it); keep the goggles awake without screensaver on the bench; reverse the joystick up/down or left/right; and set FCC mode to on, off or as DJI's marker file says (FCC power exceeds CE limits: use it only where your local radio rules allow it). High-severity alerts and safety warnings (overheating, low battery, compass/IMU/RC calibration, restricted/altitude zones, failsafe, RTH) are never suppressed. Notification filters are off by default; text matching currently targets English and German captions. Set clock sets the date, time and time zone on the goggles. All settings apply live; FCC mode when the drone reconnects.",
   "images": [
@@ -11,14 +12,24 @@
     "docs/screenshots/settings2.png",
     "docs/screenshots/settings3.png"
   ],
-  "authors": [{ "name": "0x796935" }],
+  "authors": [
+    {
+      "name": "0x796935"
+    }
+  ],
   "license": "AGPL-3.0-or-later",
   "links": {
     "source": "https://github.com/tinkerglass-org/tinkerglass-mod-qol",
     "issues": "https://github.com/tinkerglass-org/tinkerglass-mod-qol/issues"
   },
-  "platforms": { "zv902": "1.0.1600", "zv300": "1.0.900" },
-  "requires": { "core.display": "^1.1.0", "core.hub": "^1.1.0" },
+  "platforms": {
+    "zv902": "1.0.1600",
+    "zv300": "1.0.900 || 1.0.1500"
+  },
+  "requires": {
+    "core.display": "^1.1.0",
+    "core.hub": "^1.1.0"
+  },
   "maturity": "beta",
   "default": false,
   "capabilities": [
@@ -32,13 +43,34 @@
   ],
   "build": {
     "preload": {
-      "src": ["qol.c", "fcc.c"],
-      "cflags": ["-U_FORTIFY_SOURCE"]
+      "src": [
+        "src/mod.c",
+        "src/fcc.c"
+      ],
+      "cflags": [
+        "-U_FORTIFY_SOURCE"
+      ]
     },
-    "bins": { "qol_clock": { "src": ["clock/clock.c"], "use": ["ui"] } }
+    "bins": {
+      "qol_clock": {
+        "src": [
+          "src/clock/clock.c"
+        ],
+        "use": [
+          "ui"
+        ]
+      }
+    }
   },
   "menu": [
-    { "label": "Set clock", "subtitle": "Date, time and time zone", "run": "qol_clock", "kind": "app", "page_label": "Set clock", "priority": 400 }
+    {
+      "label": "Set clock",
+      "subtitle": "Date, time and time zone",
+      "run": "qol_clock",
+      "kind": "app",
+      "page_label": "Set clock",
+      "priority": 400
+    }
   ],
   "config": {
     "hide_cal_error": {
@@ -157,7 +189,11 @@
       "type": "enum",
       "label": "FCC mode",
       "default": "Auto",
-      "options": ["Auto", "Off", "On"],
+      "options": [
+        "Auto",
+        "Off",
+        "On"
+      ],
       "live": true,
       "help": "On: full power and all channels (FCC). Off: the country's own limits (CE). Auto: as the marker file says. It applies when the drone reconnects. FCC transmit power exceeds CE limits: use it only where your local radio rules allow it."
     }

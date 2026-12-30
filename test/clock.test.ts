@@ -16,14 +16,14 @@ const { after, before, test } = linuxC;
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MOD = resolve(HERE, ".."), REPO = resolve(HERE, "../../..");
 const TMP = tmpDir("qol-clock-"), HUB = join(TMP, "tinkerglass_hub");
-const CFLAGS = ["-O1", "-Wall", "-Wextra", "-std=gnu11", "-I", join(REPO, "device/sdk"), "-I", join(MOD, "clock")];
+const CFLAGS = ["-O1", "-Wall", "-Wextra", "-std=gnu11", "-I", join(REPO, "device/sdk"), "-I", join(MOD, "src/clock")];
 
 before(() => {
   buildHostHub(REPO, HUB);
   execFileSync("cc", [...CFLAGS, "-Werror", "-o", join(TMP, "wall"), join(HERE, "wall_driver.c")], { stdio: "inherit" });
   const ui = join(REPO, "device/lib/ui"), common = join(REPO, "device/runtime/common");
   execFileSync("cc", [...CFLAGS, "-DTG_HOST", "-I", common, "-I", ui, "-o", join(TMP, "clock"),
-    join(MOD, "clock/clock.c"), join(ui, "ui.c"), join(ui, "draw.c"), join(common, "tgc.c"), "-lm", "-lpthread"], { stdio: "inherit" });
+    join(MOD, "src/clock/clock.c"), join(ui, "ui.c"), join(ui, "draw.c"), join(common, "tgc.c"), "-lm", "-lpthread"], { stdio: "inherit" });
 });
 after(() => rmSync(TMP, { recursive: true, force: true }));
 

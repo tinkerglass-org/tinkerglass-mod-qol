@@ -1,4 +1,4 @@
-// Checks of clock/wall.h; prints "wall: ok".
+// Checks of src/clock/wall.h; prints "wall: ok".
 #include <assert.h>
 #include <string.h>
 #include <time.h>
