@@ -1,5 +1,5 @@
 /*
- * qol — Quality of Life tweaks for DJI Goggles 3 (fw 01.00.1600) and Goggles N3 (fw 01.00.0900).
+ * qol — Quality of Life tweaks for DJI Goggles 3 (fw 01.00.1600) and Goggles N3 (fw 01.00.1500).
  *
  * Preload mod in dji_glasses with independent live toggles (mod.json, rules.h):
  *   - Notification filter: wraps DuNotificationViewCapsule_UpdateCaption and
@@ -61,7 +61,7 @@ TG_MOD("qol");
     if (!real) real = (ret (*)(__VA_ARGS__))tg_sym_next(name, NULL)
 
 /* Verified MxNotificationNotification & Embedded Wizard layout on G3 fw 01.00.1600, and the same in the
- * accessors of N3 fw 01.00.0900 */
+ * accessors of N3 fw 01.00.1500 */
 #define LINE_CAPTION  0x48
 #define NOTE_CAPTION  0x58
 #define NOTE_LEVEL    0x78

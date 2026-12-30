@@ -17,7 +17,7 @@
     "source": "https://github.com/tinkerglass-org/tinkerglass-mod-qol",
     "issues": "https://github.com/tinkerglass-org/tinkerglass-mod-qol/issues"
   },
-  "platforms": { "zv902": "1.0.1600", "zv300": "1.0.900" },
+  "platforms": { "zv902": "1.0.1600", "zv300": "1.0.1500" },
   "requires": { "core.display": "^1.1.0" },
   "maturity": "beta",
   "default": false,
