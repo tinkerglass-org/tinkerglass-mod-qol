@@ -1,6 +1,6 @@
 # Quality of Life (`qol`)
 
-Independent live toggles for common DJI Goggles 3 (fw `01.00.1600`) and Goggles N3 (fw `01.00.0900`) annoyances.
+Independent live toggles for common DJI Goggles 3 (fw `01.00.1600`) and Goggles N3 (fw `01.00.1500`) annoyances.
 
 ## Features
 
@@ -28,7 +28,7 @@ All toggles are live under **More → tinkerglass → Mods → Quality of Life**
 
 ## Safety & Limits
 
-- **Goggles N3:** symbols and the notification layout were checked against firmware `01.00.0900`. Tested on the goggles: `hide_osd_sd`, and the FCC lookup on Auto. The other toggles are not tested there yet.
+- **Goggles N3:** symbols and the notification layout were checked against firmware `01.00.1500`. Tested on the goggles with it: `hide_osd_goggles_bat`, `hide_osd_sd`, `hide_osd_link` and `hide_osd_aircraft`. The other toggles are not tested there yet.
 - **Critical safety warnings are never hidden:** Highest-severity notifications (`NOTE_LEVEL >= 3`), overheating/temperature, low/critical battery, compass/IMU/RC calibration, active calibration progress/results, Restricted/Altitude Zone enforcement (`Landing`, `Unable to take off`, `Move away`), failsafe, RTH, and motor/ESC alerts are explicitly allowlisted in `rules.h` and always shown.
 - **Language note:** Notification caption matching currently targets English and German strings and defaults to off. `rules.h` already supports exact `(source, kind, code)` matching (`NOTE_SOURCE` at `+0x7c`); language-independent IDs can be added as they are captured with `log_debug=1` on hardware.
 - **Opacity-only OSD suppression:** Hidden OSD views and diopter overlays only have their opacity set to `0` (`bgsupp.h`), never their visibility, so DJI's focus tree stays intact and turning a toggle off restores the exact stock opacity.
