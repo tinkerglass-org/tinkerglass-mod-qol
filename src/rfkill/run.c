@@ -42,7 +42,7 @@ static int64_t run_mono_ms(void) {
 #define RUN_SAVE_MS TG_GFSK_SAVE_MS
 #endif
 #ifndef RUN_WAKE_MS
-/* a module just woken is up in ~2 s; asked to sleep before that it may not confirm, and the reset loses its clock */
+/* a module just woken is up in ~2 s; asked to sleep before that it may not confirm */
 #define RUN_WAKE_MS 3000
 #endif
 #define RUN_SET_MS 2000         /* a step of the clock, from one look to the next; slewing moves it by less than 1 ms */

@@ -11,8 +11,8 @@
 #include <unistd.h>
 #include "../../gen/tg_qol_contract.h"
 
-/* The Analog mod's view/gfsk.c, which has the measurements; the two differ in what happens to a module that does not
- * confirm the sleep. */
+/* The Analog mod's view/gfsk.c, which has the measurements; there, a module that does not confirm the
+ * sleep is held in reset. */
 #if !TG_CAPS_GFSK
 /* never tried on the Goggles N3 */
 int gfsk_quiet(void) { return -1; }
@@ -164,23 +164,20 @@ static int asleep(void) {
 }
 
 /* The agent first: stopped, it leaves the module as it is, and alive it resets one that does not answer. Then the
- * module sleeps as DJI has it sleep with the goggles off; amplifier and sync as the agent leaves them then. Held in
- * reset instead, it is silent too, but its clock stands still, and that is the clock the goggles start from. */
+ * module sleeps as DJI has it sleep with the goggles off; amplifier and sync as the agent leaves them then. A module
+ * that does not confirm goes back to its agent and stays on. It is never held in reset: silent too, but its clock
+ * stands still, and that is the clock the goggles start from (they started 4 days behind, measured). */
 int gfsk_quiet(void) {
     if (__system_property_set(TG_GFSK_AGENT, "0") == 0 && agent_gone()) {
         const int r = asleep();
-        if (r == 0) {
-            if (pin(TG_GFSK_AMPLIFIER, "1") == 0 && pin(TG_GFSK_SYNC, "0") == 0) return 0;
-            fprintf(stderr, "gfsk: the module sleeps, but its pins cannot be set\n");
-            gfsk_back();        /* no reset either: it would only cost the clock */
-            return -1;
-        }
+        if (r == 0 && pin(TG_GFSK_AMPLIFIER, "1") == 0 && pin(TG_GFSK_SYNC, "0") == 0) return 0;
         /* Asleep already, by another mod or a service that was killed: then it does not confirm again, or gives no
          * transfers. Only a confirmed sleep leaves these pins, the agent has the last two the other way round
-         * (measured). No reset: the module's clock would be lost, and the goggles started 4 days behind (measured). */
-        if (pin_is(TG_GFSK_RESET, '1') && pin_is(TG_GFSK_AMPLIFIER, '1') && pin_is(TG_GFSK_SYNC, '0')) return 0;
-        fprintf(stderr, "gfsk: the module %s; held in reset\n", r == SILENT ? "is not heard" : "does not confirm the sleep");
-        if (pin(TG_GFSK_RESET, "0") == 0 && pin(TG_GFSK_AMPLIFIER, "1") == 0 && pin(TG_GFSK_SYNC, "0") == 0) return 0;
+         * (measured). */
+        if (r != 0 && pin_is(TG_GFSK_RESET, '1') && pin_is(TG_GFSK_AMPLIFIER, '1') && pin_is(TG_GFSK_SYNC, '0'))
+            return 0;
+        fprintf(stderr, "gfsk: the module %s\n", r == 0 ? "sleeps, but its pins cannot be set" :
+                                                 r == SILENT ? "is not heard" : "does not confirm the sleep");
     }
     gfsk_back();
     return -1;
