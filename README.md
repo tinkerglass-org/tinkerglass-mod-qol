@@ -38,7 +38,7 @@ Unless you change the zone, the goggles keep theirs.
 ## Safety & Limits
 
 - **Goggles N3:** symbols and the notification layout were checked against firmware `01.00.0900` and `01.00.1500`. Tested on the goggles with `01.00.1500`: `hide_osd_goggles_bat`, `hide_osd_sd`, `hide_osd_link` and `hide_osd_aircraft`. The other toggles are not tested there yet.
-- **Clock:** set with tinkerglass's `tg_clock_set` (SDK 1.10, core.hub 1.1), which sends DJI's own message and reads the clock back. Tested on the Goggles N3 (fw `01.00.0900`): time set ahead and behind, the zone changed and kept, also after a restart, and the dates of recordings follow the clock. With fw `01.00.1500`: time set ahead and back from the screen, the zone kept. Not yet tested on the Goggles 3.
+- **Clock:** set with tinkerglass's `tg_clock_set` (SDK 1.10, core.hub 1.1), which sends DJI's own message and reads the clock back. Tested on the Goggles N3 (fw `01.00.0900`): time set ahead and behind, the zone changed and kept, also after a restart, and the dates of recordings follow the clock. With fw `01.00.1500`: time set ahead and back from the screen, the zone kept. On a Goggles 3 (fw `01.00.1600`, by a tester of pull request #5): time and zone set, the zone kept when only the minute changed, the dates of two recordings right, and both still right after a restart; a night switched off is not reported yet. Don't set the clock while recording or flying: the time jumps, and nobody has tried it. The Goggles 3 keep a newly set time over a power-off only if DJI's 2.4 GHz service ran after the set. With Silence DJI remote radio on, the radio is woken for about 10 s for that (after a change of 2 s or more); while the Analog mod has the radio it is not, and that time is lost if the goggles are switched off before Analog gives the radio back.
 - **Critical safety warnings are never hidden:** Highest-severity notifications (`NOTE_LEVEL >= 3`), overheating/temperature, low/critical battery, compass/IMU/RC calibration, active calibration progress/results, Restricted/Altitude Zone enforcement (`Landing`, `Unable to take off`, `Move away`), failsafe, RTH, and motor/ESC alerts are explicitly allowlisted in `rules.h` and always shown.
 - **Language note:** Notification caption matching currently targets English and German strings and defaults to off. `rules.h` already supports exact `(source, kind, code)` matching (`NOTE_SOURCE` at `+0x7c`); language-independent IDs can be added as they are captured with `log_debug=1` on hardware.
 - **Opacity-only OSD suppression:** Hidden OSD views and diopter overlays only have their opacity set to `0` (`bgsupp.h`), never their visibility, so DJI's focus tree stays intact and turning a toggle off restores the exact stock opacity.
@@ -53,7 +53,7 @@ From a sibling `tinkerglass` checkout:
 
 ```sh
 ./tg dev pack --dir=../tinkerglass-mod-qol
-# the clock screen's and the FCC tests: with this checkout in tinkerglass's mods-external/qol
+# all tests: with this checkout in tinkerglass's mods-external/qol
 pnpm exec tsx --test mods-external/qol/test/*.test.ts
 cc -O1 -Wall -Wextra -Werror -std=gnu11 -o /tmp/qol_rules ../tinkerglass-mod-qol/test/rules_driver.c && /tmp/qol_rules
 ```
