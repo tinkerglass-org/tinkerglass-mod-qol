@@ -33,6 +33,7 @@ enum {
     QOL_LOG_DEBUG         = 1u << 13,
     QOL_REVERSE_UP_DOWN   = 1u << 14,
     QOL_REVERSE_LEFT_RIGHT = 1u << 15,
+    QOL_RFKILL_GFSK       = 1u << 16,
 };
 
 /* Stock DJI notification IDs owned by the analog mod (stock_ui.c) — never touch them here */
@@ -71,6 +72,7 @@ static const qol_cfg_spec QOL_CFG_SPECS[] = {
     { "hide_osd_aircraft",   QOL_OSD_AIRCRAFT,      0 },
     { "hide_osd_guides",     QOL_OSD_GUIDES,        0 },
     { "log_debug",           QOL_LOG_DEBUG,         0 },
+    { "rfkill_2g4_gfsk",     QOL_RFKILL_GFSK,       0 },
 };
 #define QOL_NCFG ((int)(sizeof QOL_CFG_SPECS / sizeof QOL_CFG_SPECS[0]))
 

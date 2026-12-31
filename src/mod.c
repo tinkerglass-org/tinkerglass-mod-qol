@@ -20,6 +20,9 @@
  *     the radio and the drone; the setting "fcc" is read where it is used (a lookup is once a link).
  *   - Reverse joystick: dji_glasses reads the joystick and passes it on as keys through uinput; the two
  *     directions are swapped in that write, so the stock UI, the console and other mods all get them reversed.
+ *   - Silence DJI remote radio (rfkill/): while the setting rfkill_2g4_gfsk is on, a program of its own (qol_rfkill,
+ *     started by rfkill/spawn.c) keeps DJI's 2.4 GHz module for its remotes asleep, and gives it back when the
+ *     setting goes off or tinkerglass stops.
  *   - Keep goggles awake: holds MxPowerManagementIdleManager busy while enabled and
  *     releases it cleanly when disabled (matching the analog mod's stock_ui.c).
  *
@@ -49,6 +52,8 @@
 #include "tg.h"
 #include "tg_sym.h"
 #include "bgsupp.h"
+#include "rfkill/run.h"
+#include "rfkill/spawn.h"
 #include "doubletap.h"
 #include "fcc.h"
 #include "rules.h"
@@ -76,6 +81,7 @@ static const tg_display_api *g_display;
 static int g_active;
 static unsigned g_cfg;
 static int g_armed;
+static int g_linked = -1;       /* an O4 aircraft: 1, 0, or -1 while DJI's OSD does not say */
 static int g_cfg_dirty;
 static void *volatile g_root;
 
@@ -347,17 +353,25 @@ static void tick_stay_awake(int want)
 static void tick_armed(void *root, int64_t now)
 {
     static int64_t grace_until;
-    int conn = 0, mot = 0;
+    int conn = 0, mot = 0, linked = -1;
     if (U.motors && U.auto_obj && root && child_vmt(root, U.vmt_osd)) {
         void *s = U.auto_obj(U.status, U.status_class);
         if (s) {
             conn = U.connected(s) & 0xff;
             mot  = U.motors(s) & 0xff;
+            linked = conn != 0;
         }
     }
     /* Always step grace_until so a vanished OSD or status object expires cleanly */
     const int armed = qol_armed_step(conn, mot, now, &grace_until);
     __atomic_store_n(&g_armed, armed, __ATOMIC_RELAXED);
+    __atomic_store_n(&g_linked, linked, __ATOMIC_RELAXED);
+}
+
+static int rfkill_wanted(void)
+{
+    if (!(cfg_now() & QOL_RFKILL_GFSK)) return RFKILL_BACK;
+    return __atomic_load_n(&g_linked, __ATOMIC_RELAXED) == 0 ? RFKILL_SLEEP : RFKILL_HOLD;
 }
 
 static void refresh_notifications(void *root)
@@ -610,6 +624,7 @@ EXPORT int tg_mod_init(const tg_host *host)
     H = host;
     fcc_init(host);
     __atomic_store_n(&g_cfg, read_cfg(qol_defaults()), __ATOMIC_RELAXED);
+    rfkill_init(host, rfkill_wanted);
     if (tg_sym(DT_SYM_VST_INSTANCE)) patch_double_tap();
     pthread_t th;
     pthread_attr_t a;
