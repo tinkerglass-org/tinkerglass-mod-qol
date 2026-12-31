@@ -6,7 +6,7 @@
   "name": "Quality of Life",
   "version": "0.4.0",
   "summary": "Filter annoying DJI popups, selectively hide stock OSD clutter, block accidental Real View taps while armed, and keep the goggles awake.",
-  "description": "Independent live toggles for common DJI Goggles 3 and N3 annoyances: suppress camera/vision/gimbal calibration notices, advisory airspace/warning-zone banners, SD card nags, low-power banners, and phantom diopter popups; selectively hide individual stock DJI OSD elements so Betaflight Canvas OSD stays clean; block accidental double-tap Real View while armed (still lets you close it); keep the goggles awake without screensaver on the bench; reverse the joystick up/down or left/right; and set FCC mode to on, off or as DJI's marker file says (FCC power exceeds CE limits: use it only where your local radio rules allow it). High-severity alerts and safety warnings (overheating, low battery, compass/IMU/RC calibration, restricted/altitude zones, failsafe, RTH) are never suppressed. Notification filters are off by default; text matching currently targets English and German captions. Set clock sets the date, time and time zone on the goggles. All settings apply live; FCC mode when the drone reconnects.",
+  "description": "Independent live toggles for common DJI Goggles 3 and N3 annoyances: suppress camera/vision/gimbal calibration notices, advisory airspace/warning-zone banners, SD card nags, low-power banners, and phantom diopter popups; selectively hide individual stock DJI OSD elements so Betaflight Canvas OSD stays clean; block accidental double-tap Real View while armed (still lets you close it); keep the goggles awake without screensaver on the bench; silence the goggles' radio for DJI remote controllers when you fly without one; reverse the joystick up/down or left/right; and set FCC mode to on, off or as DJI's marker file says (FCC power exceeds CE limits: use it only where your local radio rules allow it). High-severity alerts and safety warnings (overheating, low battery, compass/IMU/RC calibration, restricted/altitude zones, failsafe, RTH) are never suppressed. Notification filters are off by default; text matching currently targets English and German captions. Set clock sets the date, time and time zone on the goggles. All settings apply live; FCC mode when the drone reconnects.",
   "images": [
     "docs/screenshots/settings1.png",
     "docs/screenshots/settings2.png",
@@ -37,6 +37,7 @@
     "selectively hides chosen stock DJI OSD elements and diopter overlays via opacity only",
     "blocks double-tap Real View while an O4 aircraft is armed (still allows closing it)",
     "optionally keeps DJI's idle manager awake so the screensaver does not start",
+    "while Silence DJI remote radio is on: stops DJI's service for the 2.4 GHz radio of its remotes (dji_gfsk_agent) and puts that radio to sleep, from a minute after the goggles' start and never while a DJI remote or an O4 aircraft is linked; starts the service again when the setting goes off or tinkerglass stops",
     "optionally swaps up/down and left/right of the goggles' joystick in the key events dji_glasses writes",
     "sets the goggles' date, time and time zone on request, with core.hub's clock program (tg_clock.h), which sends DJI's own message",
     "answers the stock UI's lookup of the FCC marker file (ham_cfg_support) with the chosen state and leaves the files alone; while FCC is off, turns the \"FCC on\" that the stock UI still remembers into \"off\" in its message to the radio and the drone"
@@ -45,7 +46,8 @@
     "preload": {
       "src": [
         "src/mod.c",
-        "src/fcc.c"
+        "src/fcc.c",
+        "src/rfkill/spawn.c"
       ],
       "cflags": [
         "-U_FORTIFY_SOURCE"
@@ -58,6 +60,13 @@
         ],
         "use": [
           "ui"
+        ]
+      },
+      "qol_rfkill": {
+        "src": [
+          "src/rfkill/main.c",
+          "src/rfkill/run.c",
+          "src/rfkill/gfsk.c"
         ]
       }
     }
@@ -196,6 +205,13 @@
       ],
       "live": true,
       "help": "On: full power and all channels (FCC). Off: the country's own limits (CE). Auto: as the marker file says. It applies when the drone reconnects. FCC transmit power exceeds CE limits: use it only where your local radio rules allow it."
+    },
+    "rfkill_2g4_gfsk": {
+      "type": "bool",
+      "label": "Silence DJI remote radio",
+      "default": false,
+      "live": true,
+      "help": "DJI remote controllers stop working while this is on. For pilots who fly without one: puts the goggles' 2.4 GHz radio for them to sleep. It transmits even when no remote is paired and slows the goggles' 2.4 GHz Wi-Fi. Starts a minute after power-on, never while a remote or an aircraft is linked. Goggles 3 only. Switch it off before a DJI firmware update."
     }
   }
 }

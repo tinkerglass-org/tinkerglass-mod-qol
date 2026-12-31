@@ -1,0 +1,21 @@
+{
+  "$comment": "The Quality of Life mod's own values; docs/mods.md \"A mod's own contract\".",
+  "caps": {
+    "$comment": "1 where the setting was tried: the Goggles 3 (zv902), not the Goggles N3 (zv300), where it does nothing.",
+    "gfsk": { "zv902": 1, "zv300": 0 }
+  },
+  "gfsk": {
+    "$comment": "The setting rfkill_2g4_gfsk, Silence DJI remote radio (src/rfkill/gfsk.c): DJI's 2.4 GHz link to its remotes is an nRF52810 with an amplifier of its own, held by dji_gfsk_agent. The pins are those of the agent's /system/etc/gfsk_agent_cfg.json (reset_pin, fem_pin, sync_pin); it exports them. spi is the device the agent talks to the module through. Until up_ms after the goggles' start the module is left alone: DJI's updater asks it for its version then (15 s after the start, measured). agent is the property init starts and stops the agent by (1 / 0), agent_svc the one that tells whether it runs, agent_stop_ms and agent_start_ms how long init may take for it. save_ms is how long the agent runs after the goggles' clock was set, before the module sleeps: DJI's service writes the time there through it. analog is the file in the Analog mod's data folder that says it has the goggles' radio.",
+    "reset": "/sys/class/gpio/gpio56/value",
+    "amplifier": "/sys/class/gpio/gpio91/value",
+    "sync": "/sys/class/gpio/gpio83/value",
+    "spi": "/dev/slave_nrf52810_rx",
+    "up_ms": 60000,
+    "agent": "dji.gfsk_agent_service",
+    "agent_svc": "init.svc.dji_gfsk_agent",
+    "agent_stop_ms": 500,
+    "agent_start_ms": 1000,
+    "save_ms": 10000,
+    "analog": "radio"
+  }
+}
