@@ -1,6 +1,7 @@
 # Quality of Life (`qol`)
 
-Independent live toggles for common DJI Goggles 3 (fw `01.00.1600`) and Goggles N3 (fw `01.00.1500`) annoyances.
+Independent live toggles for common DJI Goggles 3 (fw `01.00.1600`) and Goggles N3 (fw `01.00.0900` and `01.00.1500`) annoyances, and a screen to set
+the goggles' clock.
 
 ## Features
 
@@ -27,9 +28,17 @@ All toggles are live under **More → tinkerglass → Mods → Quality of Life**
 | `fcc` | Auto | FCC mode **Auto / Off / On**, without touching a file of DJI's. Each time the drone links, the stock UI looks for the marker file `ham_cfg_support` on the card and in `/factory_data` and sends the answer to the radio and the drone; this answers both lookups (On: both are there; Off: neither; Auto: the real answer) and, while Off, turns the "FCC on" that the stock UI still remembers into "off" in its message (a 0 is never made a 1). Auto follows the marker files live: removing one turns FCC off at the next link. Applies when the drone reconnects. **FCC transmit power exceeds CE limits: use it only where your local radio rules allow it.** |
 | `rfkill_2g4_gfsk` | off | **Silence DJI remote radio**, for pilots who fly without a DJI remote controller. **DJI remotes stop working while it is on.** The goggles' 2.4 GHz radio for them transmits even when no remote is paired, and slows the goggles' own 2.4 GHz Wi-Fi. This puts it to sleep, as DJI does when the goggles are switched off. It starts a minute after power-on and never while a remote or an O4 aircraft is linked, or while it cannot tell. The radio is back when the setting goes off or tinkerglass stops. While the Analog mod has the radio, it is left to Analog. Goggles 3 only. **Switch it off before a DJI firmware update.** |
 
+### Set clock
+
+**Quality of Life → Set clock** shows the goggles' time and sets it: LEFT and RIGHT pick the hour, minute, second, day, month, year or time zone,
+UP and DOWN change it, OK sets the clock, BACK leaves. The fields keep running while you edit them. The time zone is a plain offset
+(`UTC+1`) in whole hours, as DJI's clock service keeps it; it has no daylight saving time, so in summer pick the offset of your summer time.
+Unless you change the zone, the goggles keep theirs.
+
 ## Safety & Limits
 
-- **Goggles N3:** symbols and the notification layout were checked against firmware `01.00.1500`. Tested on the goggles with it: `hide_osd_goggles_bat`, `hide_osd_sd`, `hide_osd_link` and `hide_osd_aircraft`. The other toggles are not tested there yet.
+- **Goggles N3:** symbols and the notification layout were checked against firmware `01.00.0900` and `01.00.1500`. Tested on the goggles with `01.00.1500`: `hide_osd_goggles_bat`, `hide_osd_sd`, `hide_osd_link` and `hide_osd_aircraft`. The other toggles are not tested there yet.
+- **Clock:** set with tinkerglass's `tg_clock_set` (SDK 1.10, core.hub 1.1), which sends DJI's own message and reads the clock back. Tested on the Goggles N3 (fw `01.00.0900`): time set ahead and behind, the zone changed and kept, also after a restart, and the dates of recordings follow the clock. With fw `01.00.1500`: time set ahead and back from the screen, the zone kept. On a Goggles 3 (fw `01.00.1600`, by a tester of pull request #5): time and zone set, the zone kept when only the minute changed, the dates of two recordings right, and both still right after a restart; a night switched off is not reported yet. Don't set the clock while recording or flying: the time jumps, and nobody has tried it. The Goggles 3 keep a newly set time over a power-off only if DJI's 2.4 GHz service ran after the set. With Silence DJI remote radio on, the radio is woken for about 10 s for that (after a change of 2 s or more); while the Analog mod has the radio it is not, and that time is lost if the goggles are switched off before Analog gives the radio back.
 - **Critical safety warnings are never hidden:** Highest-severity notifications (`NOTE_LEVEL >= 3`), overheating/temperature, low/critical battery, compass/IMU/RC calibration, active calibration progress/results, Restricted/Altitude Zone enforcement (`Landing`, `Unable to take off`, `Move away`), failsafe, RTH, and motor/ESC alerts are explicitly allowlisted in `rules.h` and always shown.
 - **Language note:** Notification caption matching currently targets English and German strings and defaults to off. `rules.h` already supports exact `(source, kind, code)` matching (`NOTE_SOURCE` at `+0x7c`); language-independent IDs can be added as they are captured with `log_debug=1` on hardware.
 - **Opacity-only OSD suppression:** Hidden OSD views and diopter overlays only have their opacity set to `0` (`bgsupp.h`), never their visibility, so DJI's focus tree stays intact and turning a toggle off restores the exact stock opacity.
